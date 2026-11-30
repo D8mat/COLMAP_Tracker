@@ -32,6 +32,7 @@ from mesh_panel import MeshPanel
 from project_manager import ProjectManager
 from floor_alignment import make_panel
 from preview_cache import FrameCache
+from playback_diagnostics import timed,PlaybackDiagnostics
 from transport import Transport
 from edit_history import EditHistory
 from ui_theme import STYLE
@@ -180,6 +181,7 @@ class Window(QMainWindow):
         self.timer=QTimer(self); self.timer.timeout.connect(self.tick); self.timer.start(30)
         self.project=ProjectManager(self)
         self.history=EditHistory(self)
+        self.playback_diagnostics=PlaybackDiagnostics(self)
         help_menu=self.menuBar().addMenu('&Help');help_menu.addAction('Keyboard & mouse controls',self.show_shortcuts)
         self.setStyleSheet(STYLE)
         QApplication.instance().installEventFilter(self)
@@ -286,6 +288,7 @@ class Window(QMainWindow):
         self._pending_video_frame=QVideoFrame(frame)
         if not self._source_scheduled:
             self._source_scheduled=True;QTimer.singleShot(0,self.present_source_frame)
+    @timed('Video convert')
     def present_source_frame(self):
         self._source_scheduled=False;frame=self._pending_video_frame;self._pending_video_frame=None
         if not self.source_mode or self.sequence.active or frame is None:return
@@ -415,6 +418,7 @@ class Window(QMainWindow):
             self.time_label.setText(f'{position/1000:.2f} / {self.player.duration()/1000:.2f} s')
             # The displayed frame timestamp updates the pose, not a separate media-clock event.
     def seek(self,value):
+        if hasattr(self,'playback_diagnostics'):self.playback_diagnostics.reset()
         if self.sequence.active:
             self.pause();self.sequence.request(value);return
         if self.source_mode:self.transport.pending_frame=None;self.player.setPosition(value); return
@@ -467,6 +471,7 @@ class Window(QMainWindow):
         if not self.source_mode and self.poses and self._requested_frame is not None and self._requested_frame!=self.frame:
             self.request_solved(self._requested_frame,immediate=True)
     def toggle_play(self):
+        if hasattr(self,'playback_diagnostics') and not self.playback_diagnostics.playing():self.playback_diagnostics.reset()
         if self.sequence.active:self.sequence.toggle();return
         if self.source_mode:
             if self.player.playbackState()==QMediaPlayer.PlayingState:self.pause()
