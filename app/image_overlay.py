@@ -1,4 +1,5 @@
 """Image canvas: one transform for video, grid, geometry and loupe."""
+from playback_diagnostics import timed
 import math
 from PySide6.QtCore import Qt,QPointF,QRectF,QSize,Signal
 from PySide6.QtGui import QPainter,QColor,QPen
@@ -64,6 +65,7 @@ class OverlayImage(QLabel):
         super().resizeEvent(event)
         if self.zoom is None:self.view_changed.emit()
 
+    @timed('Image paint')
     def paintEvent(self,event):
         painter=QPainter(self);painter.fillRect(self.rect(),QColor('#171717'));pix=self.pixmap()
         if pix is None or pix.isNull():

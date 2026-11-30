@@ -248,3 +248,9 @@ are prioritised. Invalid/untriangulated observations are excluded; points behind
 the camera are reported as not projectable. Settings are saved with the project.
 Source video uses different frame timing: switch to Solved frames for measured
 diagnostics. Existing 3D overlays remain available on source video.
+
+
+PLAYBACK DIAGNOSTICS
+Diagnostics > Playback diagnostics shows distinct image paints per second, skipped frame IDs, and recent average timings. Counters reset on Play and manual seek; reverse frame jumps (loops) start a new interval. Paused playback reports zero FPS. Source-video FPS needs the ffprobe frame index. Skipped IDs may include missing solved images and are not necessarily decoder failures.
+Image decode includes worker image loading/prefetch; Video convert measures the video presentation callback, not codec decoding. Image paint and 3D paint measure CPU work/submission, not GPU completion. Times use the most recent 120 samples; FPS uses a rolling two-second window. The panel can be hidden from the Diagnostics menu.
+For performance reports include playback mode, source resolution/FPS, preview quality, enabled overlays and a screenshot of the panel during playback.

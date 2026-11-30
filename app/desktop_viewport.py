@@ -1,4 +1,5 @@
 """Embedded OpenGL point-cloud viewer. Z is always the orbit up axis."""
+from playback_diagnostics import timed
 import math
 import numpy as np
 from PySide6.QtCore import Qt,Signal,QPointF,QRectF
@@ -344,6 +345,7 @@ in vec3 rgb; out vec4 frag; void main(){frag=vec4(rgb,1);}'''
         self.gl.glDrawArrays(mode,0,len(data))
         b.release(); self.vao.release()
 
+    @timed('3D paint')
     def paintGL(self):
         if self.ready:
             g=self.gl; g.glClearColor(23/255,23/255,23/255,1); g.glClear(0x4000|0x0100)
