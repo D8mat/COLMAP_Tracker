@@ -34,6 +34,8 @@ def validate_document(data):
     elif data['assets'].get('sequence') or data['assets'].get('model_sequence'):raise ValueError('Missing sequence information.')
     if not .1<=data['model_fps']<=240:raise ValueError('Invalid project FPS.')
     validate_layout(data['layout'])
+    from motion_masks import validate_masks
+    validate_masks(data.get('motion_masks',[]))
     for section in ('tracking','view','meshing','orbit'):
         if not isinstance(data[section],dict):raise ValueError('Invalid project settings.')
     if data.get('camera_corrections') and not data['assets']['model']:raise ValueError('Camera corrections require a reconstruction.')
@@ -61,6 +63,14 @@ def map_paths(data,base,encode):
             except ValueError:value=str(Path(value).resolve())
         else:value=str((base/Path(value)).resolve())
         data[section][key]=value
+    for mask in data.get('motion_masks',[]):
+        if mask.get('shape')!='raster':continue
+        value=mask['cache']
+        if encode:
+            try:value=os.path.relpath(Path(value).resolve(),base)
+            except ValueError:value=str(Path(value).resolve())
+        else:value=str((base/Path(value)).resolve())
+        mask['cache']=value
     return data
 
 
@@ -85,6 +95,10 @@ def read_project(path,data=None):
         validate_sequence(data['sequence'],assets['sequence'])
         if assets.get('model_sequence') and not Path(assets['model_sequence']).is_dir():raise ValueError('Missing model sequence folder.')
     if assets['images'] and not Path(assets['images']).is_dir():raise ValueError('Missing frame images folder: '+assets['images'])
+    for mask in data.get('motion_masks',[]):
+        if mask.get('shape')=='raster':
+            for key in mask['keys']:
+                if not (Path(mask['cache'])/key[1]).is_file():raise ValueError('Missing AI mask cache: '+str(Path(mask['cache'])/key[1]))
     model=read_model(assets['model']) if assets['model'] else None
     if model:
         if not model[1]:raise ValueError('The project reconstruction has no solved cameras.')

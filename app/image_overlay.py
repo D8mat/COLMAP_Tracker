@@ -110,6 +110,7 @@ class OverlayImage(QLabel):
             lens=QRectF(self.width()-162,12,150,150);painter.save();painter.setClipRect(lens);painter.fillRect(lens,QColor('#171717'))
             painter.translate(lens.center());painter.scale(3,3);painter.translate(-self.cursor_point);draw_content();painter.restore()
             painter.setPen(QPen(QColor('#7cadf0'),2));painter.drawRect(lens)
+        if not self.hide_overlays and hasattr(self,'motion_masks'):self.motion_masks.draw(painter,rect)
         if self.overlay_error:
             painter.setPen(QColor('#d7d7d7'));painter.drawText(self.rect().adjusted(8,8,-8,-8),Qt.TextWordWrap,'Overlay: '+self.overlay_error)
         if not self.hide_overlays:self.reprojection.legend(painter,self.rect())

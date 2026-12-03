@@ -40,6 +40,7 @@ class Transport(QObject):
         a,b=self.limits();x,y=self.ranges.get(self.mode(),(a,b));return max(a,min(b,x)),max(a,min(b,y))
 
     def refresh(self):
+        if hasattr(self.w,'mask_timeline'):self.w.mask_timeline.update()
         a,b=self.limits();self.number.blockSignals(True);self.number.setRange(a,b);self.number.setValue(max(a,min(b,self.current())));self.number.blockSignals(False)
         lo,hi=self.bounds();self.label.setText(f'{lo}–{hi}')
         ready=self.w.sequence.active or bool(self.stamps if self.w.source_mode else self.w.poses)

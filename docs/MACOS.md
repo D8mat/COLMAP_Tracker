@@ -47,3 +47,7 @@ unchanged. Empty object overlays bypass GPU rendering. Image-sequence thumbnails
 are resized in the decoder worker even when a TIFF/PNG plugin ignores scaled reads.
 Source video is still decoded by Qt at source resolution; this is not a proxy-video
 implementation. Improvements in frame rate must be measured on the target Mac.
+
+
+Optional AI object masks: run `bash Setup_AI_macOS.command` after the normal setup.
+See [AI_MASKS.md](AI_MASKS.md) for SAM 2.1 Tiny, Apple MPS/CPU settings and cache portability.

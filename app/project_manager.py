@@ -71,6 +71,7 @@ class ProjectManager(QObject):
             if data['assets']['model_video']==w.sequence.folder:
                 data['assets']['model_sequence']=w.sequence.folder;data['assets']['model_video']=''
             if w.sequence.active:data['playback']['frame']=w.sequence.frame
+        data['motion_masks']=w.mask_panel.document() if hasattr(w,'mask_panel') else []
         return copy.deepcopy(data)
 
     def signature(self):
@@ -88,6 +89,7 @@ class ProjectManager(QObject):
 
     def available(self):
         w=self.w
+        if hasattr(w,'mask_panel') and (w.mask_panel.worker or w.mask_panel.drag or w.mask_panel.pen_points):w.status.setText('Finish mask editing/tracking first.');return False
         if w.camera_editor.dragging:w.status.setText('Finish the camera drag or press Esc first.');return False
         if w.loader is not None or w.job or w.mesh_panel.running or w.export_process:
             w.status.setText('Finish or cancel the current operation first.');return False
@@ -115,6 +117,7 @@ class ProjectManager(QObject):
         self.w.camera_editor.cancel_drag()
         w=self.w;w.pause();w.player.setSource(QUrl());w.mesh_after_tracking=False
         w.sequence.clear()
+        if hasattr(w,'mask_panel'):w.mask_panel.restore([])
         self.recovery.discard()
         w.frame_cache.configure(None,[]);w._requested_frame=None;w._pending_video_frame=None
         w._source_image=None
@@ -223,6 +226,7 @@ class ProjectManager(QObject):
             if data.get('camera_corrections'):w.camera_editor.track.load_document(data['camera_corrections']);w.viewport.update_camera_path(w.poses)
         w.viewport.scene_transform=data['layout']['scene'];w.viewport.objects=data['layout']['objects'];w.viewport.selected=-1;w.editor.refresh()
         if data['assets']['mesh']:w.mesh_panel.accept_mesh(data['assets']['mesh'])
+        w.mask_panel.restore(data.get('motion_masks',[]))
         self.restore_controls(data);w.viewport.center=np.array(data['orbit']['center'],float)
         for key in ('distance','yaw','pitch','orthographic'):setattr(w.viewport,key,data['orbit'][key])
         w.viewport.gizmo.update();w.viewport.update();w.refresh_overlay()

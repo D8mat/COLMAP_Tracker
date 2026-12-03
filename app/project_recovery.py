@@ -80,4 +80,11 @@ def relink_document(window,path):
         if not chosen:return None
         data['tracking']['mask']=str(Path(chosen).resolve())
         data['_relinked']=True
+    for item in data.get('motion_masks',[]):
+        if item.get('shape')!='raster':continue
+        cache=Path(item['cache'])
+        if all((cache/key[1]).is_file() for key in item['keys']):continue
+        chosen=replaced.get(str(cache)) or QFileDialog.getExistingDirectory(window,'Locate AI mask cache for '+item['name'],str(cache.parent))
+        if not chosen:return None
+        item['cache']=str(Path(chosen).resolve());replaced[str(cache)]=item['cache'];data['_relinked']=True
     return data

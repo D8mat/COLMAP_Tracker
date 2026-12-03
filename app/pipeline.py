@@ -43,6 +43,8 @@ class Job:
         self.index = 0
         self.state = 'running'
         self.message = 'Preparing'
+        from motion_masks import validate_masks
+        validate_masks(settings.get('motion_masks',[]))
         video = Path(settings['video'])
         sequence=settings.get('sequence')
         if sequence:
@@ -71,7 +73,6 @@ class Job:
             extract += ['-t', str(settings['duration'])]
         extract += ['-vf', 'fps=' + str(settings['fps']), '-q:v', '2', str(self.folder / 'images/frame_%06d.jpg')]
         if sequence:
-            import sys
             extract=[sys.executable,str(ROOT/'app/image_sequence.py'),str(self.folder/'settings.json'),images]
         features = [c, 'feature_extractor', '--database_path', db, '--image_path', images,
                     '--ImageReader.single_camera', '1', '--ImageReader.camera_model', 'SIMPLE_RADIAL',
@@ -82,6 +83,9 @@ class Job:
                 self.log.close()
                 raise ValueError('Camera mask does not exist.')
             features += ['--ImageReader.camera_mask_path', settings['mask']]
+        if any(m['enabled'] for m in settings.get('motion_masks',[])):
+            extract=[sys.executable,str(ROOT/'app/mask_export.py'),str(self.folder/'settings.json'),images]
+            features+=['--ImageReader.mask_path',str(self.folder/'masks')]
         match = [c, 'sequential_matcher', '--database_path', db,
                  matching_gpu, str(int(settings['gpu'])),
                  '--SequentialMatching.overlap', str(settings['overlap'])]

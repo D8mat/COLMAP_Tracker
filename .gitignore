@@ -42,3 +42,6 @@ Thumbs.db
 
 /config.macos.json
 /.venv-macos/
+
+/.venv-ai/
+/models/

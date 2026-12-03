@@ -21,7 +21,7 @@ class EditHistory(QObject):
 
     def snapshot(self):
         w=self.w
-        return copy.deepcopy(dict(layout=w.editor.snapshot(),corrections=w.camera_editor.track.edits() if w.camera_editor.track else {},
+        return copy.deepcopy(dict(motion_masks=w.mask_panel.document(),layout=w.editor.snapshot(),corrections=w.camera_editor.track.edits() if w.camera_editor.track else {},
             floor=[w.floor_spacing.value(),w.floor_height.value(),w.floor_toggle.isChecked()]))
 
     def reset(self):
@@ -37,7 +37,7 @@ class EditHistory(QObject):
         self.depth-=1;self.capture()
 
     def capture(self):
-        if self.applying or self.depth or self.w.viewport.drag or self.w.project.restoring:return
+        if self.applying or self.depth or self.w.viewport.drag or self.w.mask_panel.drag or self.w.project.restoring:return
         state=self.snapshot()
         if state!=self.current:
             self.undo_stack.append(self.current);self.undo_stack=self.undo_stack[-100:]
@@ -51,7 +51,7 @@ class EditHistory(QObject):
     def apply(self,state):
         w=self.w;w.pause();self.applying=True
         try:
-            state=copy.deepcopy(state);v=w.viewport;v.scene_transform=state['layout']['scene'];v.objects=state['layout']['objects']
+            state=copy.deepcopy(state);w.mask_panel.restore(state.get('motion_masks',[]));v=w.viewport;v.scene_transform=state['layout']['scene'];v.objects=state['layout']['objects']
             v.selected=min(v.selected,len(v.objects)-1);w.floor_panel.previous=None
             w.floor_spacing.setValue(state['floor'][0]);w.floor_height.setValue(state['floor'][1]);w.floor_toggle.setChecked(state['floor'][2])
             if w.camera_editor.track:

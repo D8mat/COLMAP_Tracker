@@ -33,6 +33,8 @@ from project_manager import ProjectManager
 from floor_alignment import make_panel
 from preview_cache import FrameCache
 from playback_diagnostics import timed,PlaybackDiagnostics
+from mask_panel import MaskPanel
+from mask_timeline import MaskTimeline
 from transport import Transport
 from edit_history import EditHistory
 from ui_theme import STYLE
@@ -89,6 +91,8 @@ class Window(QMainWindow):
         self.gpu=QCheckBox('Use GPU'); self.gpu.setChecked(sys.platform!='darwin'); fields.addRow(self.gpu)
         self.mask=QLineEdit(); self.mask.setPlaceholderText('Optional static mask'); fields.addRow('Mask',self.mask)
         self.button('Choose mask…',self.choose_mask,fields)
+        self.draw_mask_button=self.button('Draw / track mask…',self.open_motion_mask,fields)
+        self.draw_mask_button.setToolTip('Draw a mask in the source preview and track it through time.')
         form.addWidget(self.settings)
         note=QLabel('¹ 0 = full clip. Tracking FPS samples the source.\nSequence FPS is chosen when opening its folder.\nMask: black ignores pixels, white tracks them.'); note.setWordWrap(True); form.addWidget(note)
         self.output=QLineEdit(str(ROOT/'projects')); form.addWidget(QLabel('Project output')); form.addWidget(self.output)
@@ -152,7 +156,7 @@ class Window(QMainWindow):
         views.setSizes([420,700]); split.setSizes([300,1200])
         timeline=QHBoxLayout(); self.play=self.button('▶ Play',self.toggle_play,timeline)
         self.play.setToolTip('Play / pause (Space)')
-        self.slider=QSlider(Qt.Horizontal); self.slider.setRange(1,1); self.slider.valueChanged.connect(self.seek); timeline.addWidget(self.slider,1)
+        self.slider=QSlider(Qt.Horizontal); self.slider.setRange(1,1); self.slider.valueChanged.connect(self.seek); timeline_column=QVBoxLayout();timeline_column.setSpacing(0);timeline_column.addWidget(self.slider);self.mask_timeline=MaskTimeline(self);timeline_column.addWidget(self.mask_timeline);timeline.addLayout(timeline_column,1)
         self.time_label=QLabel('—'); self.time_label.setMinimumWidth(160); timeline.addWidget(self.time_label); work_layout.addLayout(timeline)
         mode=QHBoxLayout(); self.button('Source',self.preview_source,mode); self.button('Solved frames',self.preview_solved,mode)
         self.import_rate=QDoubleSpinBox(); self.import_rate.setDecimals(5); self.import_rate.setRange(.1,240); self.import_rate.setValue(30000/1001); mode.addWidget(QLabel('Import FPS')); mode.addWidget(self.import_rate); mode.addStretch(); work_layout.addLayout(mode)
@@ -179,7 +183,9 @@ class Window(QMainWindow):
         self.transport=Transport(self,work_layout)
         work_layout.insertWidget(2,self.transport.bar)
         self.timer=QTimer(self); self.timer.timeout.connect(self.tick); self.timer.start(30)
+        self.mask_panel=MaskPanel(self)
         self.project=ProjectManager(self)
+        self.menuBar().removeAction(self.mask_panel.menu.menuAction());self.menuBar().addMenu(self.mask_panel.menu)
         self.history=EditHistory(self)
         self.playback_diagnostics=PlaybackDiagnostics(self)
         help_menu=self.menuBar().addMenu('&Help');help_menu.addAction('Keyboard & mouse controls',self.show_shortcuts)
@@ -187,6 +193,21 @@ class Window(QMainWindow):
         QApplication.instance().installEventFilter(self)
 
     def eventFilter(self,receiver,event):
+        if hasattr(self,'mask_panel') and self.mask_panel.drawing and self.mask_panel.tool.currentIndex()==1 and event.type() in (QEvent.ShortcutOverride,QEvent.KeyPress,QEvent.KeyRelease):
+            if event.key() in (Qt.Key_Return,Qt.Key_Enter,Qt.Key_Backspace):
+                if event.type()==QEvent.KeyPress:self.mask_panel.pen_key(event.key())
+                event.accept();return True
+            if self.mask_panel.pen_points and event.key()!=Qt.Key_Escape:
+                event.accept();return True
+        if hasattr(self,'mask_panel') and self.mask_panel.add.isChecked() and event.type()==QEvent.KeyPress and event.key()==Qt.Key_Escape:
+            self.mask_panel.abort_drag();event.accept();return True
+        if (hasattr(self,'mask_panel') and event.type() in (QEvent.ShortcutOverride,QEvent.KeyPress,QEvent.KeyRelease)
+                and event.key()==Qt.Key_Delete and self.mask_panel.list.hasFocus()):
+            if event.type()==QEvent.KeyPress and not event.isAutoRepeat():self.mask_panel.remove()
+            event.accept();return True
+        if hasattr(self,'mask_panel') and self.mask_panel.drag and event.type() in (QEvent.ShortcutOverride,QEvent.KeyPress,QEvent.KeyRelease):
+            if event.type()==QEvent.KeyPress and event.key()==Qt.Key_Escape:self.mask_panel.abort_drag()
+            event.accept();return True
         if hasattr(self,'camera_editor') and self.camera_editor.dragging:
             if event.type()==QEvent.WindowDeactivate and receiver is self:self.camera_editor.cancel_drag()
             elif event.type() in (QEvent.ShortcutOverride,QEvent.KeyPress,QEvent.KeyRelease):
@@ -313,6 +334,10 @@ class Window(QMainWindow):
         self.transport.go(lo if loop else hi)
         if loop:self.player.play()
     def toggle_path(self,value): self.viewport.show_path=value; self.viewport.update()
+    def open_motion_mask(self):
+        panel=self.mask_panel;panel.dock.show();panel.dock.raise_()
+        if not panel.add.isChecked():panel.add.setChecked(True)
+
     def choose_mask(self):
         p,_=QFileDialog.getOpenFileName(self,'Static mask','','Images (*.png *.jpg *.bmp)')
         if p:self.mask.setText(p)
@@ -504,9 +529,10 @@ class Window(QMainWindow):
             for name,action in self.project.actions.items():
                 if name!='Exit':action.setEnabled(not busy)
     def start_job(self):
-        if self.job or self.loader or self.mesh_panel.running:return False
+        if self.job or self.loader or self.mesh_panel.running or self.mask_panel.worker:return False
         if not self.camera_editor.confirm_discard():return False
         settings=dict(CONFIG,video=self.video.text(),output=self.output.text(),fps=self.fps.value(),duration=self.seconds.value(),size=self.size.value(),overlap=self.overlap.value(),gpu=self.gpu.isChecked(),solver=self.solver.currentText(),mask=self.mask.text())
+        settings['motion_masks']=self.mask_panel.document()
         if self.sequence.selected:settings['sequence']=self.sequence.data
         try:self.job=Job(settings)
         except Exception as exc:self.status.setText(str(exc)); return False
@@ -551,6 +577,8 @@ class Window(QMainWindow):
             self.export_button.setEnabled(False); self.status.setText('Exporting Blender project…')
         except Exception as exc:self.export_log.close(); self.status.setText(str(exc))
     def closeEvent(self,event):
+        if self.mask_panel.worker:
+            self.mask_panel.stop();self.status.setText('Cancelling mask tracking; close again when finished.');event.ignore();return
         self.camera_editor.cancel_drag()
         if self.loader is not None:
             self.status.setText('Finish loading before closing.'); event.ignore(); return
