@@ -41,7 +41,19 @@ def run():
         print('PASS real SAM point segmentation',flush=True)
         QTest.mouseClick(w.video_widget,Qt.LeftButton,Qt.ShiftModifier,pos=at(.78,.5));until(lambda:p.worker is None)
         assert len(p.ai_points)==2 and p.ai_points[-1][2]==0 and len(p.masks)==1,p.status.text()
-        p.steps.setValue(16);p.rate.setValue(10);p.track(1);until(lambda:p.worker is None)
+        assert p.steps.value()==0
+        p.rate.setValue(10);p.track(1)
+        assert p.ai_live.running and p.ai_live.last is None
+        live=[];p.worker.preview_ready.connect(lambda snapshot:live.append(snapshot))
+        until(lambda:p.ai_live.last is not None and p.ai_live.last['completed']>=3)
+        assert p.worker is not None and 0<p.ai_live.bar.value()<1000
+        assert not p.ai_live.canvas.image.isNull() and p.ai_live.last['eta'] is not None
+        assert w.sequence.frame==1 and len(p.masks[0]['keys'])==1,'Preview changed the timeline or committed partial masks'
+        p.ai_live.grab().save(str(folder/'live-progress.png'))
+        until(lambda:p.worker is None)
+        assert live and live[-1]['completed']==17 and live[-1]['total']==17
+        assert all(a['completed']<b['completed'] for a,b in zip(live,live[1:]))
+        assert p.ai_live.bar.value()==1000 and not p.ai_live.running
         assert len(p.masks[0]['keys'])==17,p.status.text()
         image=QImage(str(raster_path(p.masks[0],1.6)))
         assert image.pixelColor(round(image.width()*158/320),image.height()//2).red()==255
@@ -56,11 +68,17 @@ def run():
         # A real video input takes the ffmpeg preparation path; track backwards.
         video=folder/'object.mp4';subprocess.run([CONFIG['ffmpeg'],'-v','error','-y','-framerate','10','-i',str(source/'frame_%06d.png'),'-c:v','libx264','-pix_fmt','yuv420p',str(video)],check=True,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
         seed=QImage(str(source/'frame_000017.png'));worker=AIMaskWorker(str(video),None,1.6,1.4,10,[],seed,str(raster_path(tracked[0],1.6)),'cpu');results=[]
+        backward=[];worker.preview_ready.connect(lambda snapshot:backward.append(snapshot))
         worker.result.connect(lambda result,message:results.append((result,message)));worker.start();until(lambda:not worker.isRunning());until(lambda:bool(results))
         assert results[0][0] is not None,results
         assert len(results[0][0]['keys'])==3
+        assert backward[-1]['completed']==3 and backward[-1]['eta']==0
+        assert all(a['source_time']>b['source_time'] for a,b in zip(backward,backward[1:]))
         # Cancellation must not replace the completed masks.
-        p.steps.setValue(16);p.track(1);assert p.worker is not None;p.stop();until(lambda:p.worker is None);assert p.document()==tracked
+        p.steps.setValue(16);p.track(1);assert p.worker is not None
+        until(lambda:p.ai_live.last is not None and p.ai_live.last['completed']>=2)
+        p.stop();until(lambda:p.worker is None);assert p.document()==tracked
+        assert p.ai_live.canvas.image.isNull() and not p.ai_live.running
         p.ai_new.click();until(lambda:p.drawing)
         r=w.video_widget.image_rect();QTest.mouseClick(w.video_widget,Qt.LeftButton,pos=at(.78,.5));until(lambda:p.worker is None)
         assert len(p.masks)==2 and p.masks[0]==tracked[0],p.status.text()

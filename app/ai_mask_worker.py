@@ -9,11 +9,27 @@ def ai_python():return ROOT/'.venv-ai'/('Scripts/python.exe' if os.name=='nt' el
 def ai_ready():return ai_python().is_file() and (ROOT/'models/sam2.1_hiera_tiny.pt').is_file()
 
 class AIMaskWorker(QThread):
-    result=Signal(object,str);progress=Signal(str)
+    result=Signal(object,str);progress=Signal(str);preview_ready=Signal(object)
     def __init__(self,path,sequence,start,end,rate,points,seed_image,seed_mask='',device='auto'):
         super().__init__();self.path=path;self.sequence=copy.deepcopy(sequence);self.start_time=start;self.end_time=end;self.rate=rate
         self.points=copy.deepcopy(points);self.seed_image=seed_image.copy();self.seed_mask=seed_mask;self.device=device
-    def process(self,command,log):
+    def read_preview(self,path):
+        if self.isInterruptionRequested():return
+        try:
+            snapshot=json.loads(path.read_text(encoding='utf-8'))
+            if snapshot['completed']<=self.last_preview:return
+            from PySide6.QtCore import Qt,QRectF
+            from PySide6.QtGui import QPainter
+            from ai_raster import tinted_mask
+            image=QImage(snapshot['frame_path'])
+            if image.isNull():return
+            image=image.scaled(480,270,Qt.KeepAspectRatio,Qt.SmoothTransformation).convertToFormat(QImage.Format_ARGB32_Premultiplied)
+            overlay=tinted_mask(snapshot['mask_path'])
+            painter=QPainter(image);painter.drawImage(QRectF(0,0,image.width(),image.height()),overlay);painter.end()
+            snapshot['image']=image;self.last_preview=snapshot['completed'];self.preview_ready.emit(snapshot)
+        except (OSError,ValueError,KeyError):
+            pass  # The preview is optional; a partially observed update can be retried.
+    def process(self,command,log,preview_file=None):
         env=os.environ.copy();env.pop('PYTHONPATH',None);env.pop('QT_PLUGIN_PATH',None);env.pop('QT_QPA_PLATFORM_PLUGIN_PATH',None)
         with log.open('w',encoding='utf-8') as stream:
             process=subprocess.Popen(command,stdout=stream,stderr=subprocess.STDOUT,env=env,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
@@ -22,9 +38,12 @@ class AIMaskWorker(QThread):
                     if self.isInterruptionRequested():
                         process.terminate();raise InterruptedError('AI cancelled; previous masks kept.')
                     time.sleep(.1)
-                    text=log.read_text(encoding='utf-8',errors='replace')[-1000:]
+                    if preview_file is not None:self.read_preview(preview_file)
+                    with log.open('rb') as recent:
+                        recent.seek(max(0,log.stat().st_size-2000));text=recent.read().decode('utf-8',errors='replace')
                     lines=[line for line in text.splitlines() if line.startswith(('FRAME ','DEVICE '))]
                     if lines:self.progress.emit(lines[-1])
+                if preview_file is not None:self.read_preview(preview_file)
                 if process.returncode:raise ValueError(log.read_text(encoding='utf-8',errors='replace')[-1800:])
             finally:
                 if process.poll() is None:
@@ -32,11 +51,12 @@ class AIMaskWorker(QThread):
                     try:process.wait(timeout=3)
                     except subprocess.TimeoutExpired:process.kill();process.wait()
     def run(self):
+        self.last_preview=0
         output=ROOT/'projects/.ai_masks'/uuid.uuid4().hex;output.mkdir(parents=True)
         try:
             direction=1 if self.end_time>=self.start_time else -1
-            count=min(301,int(abs(self.end_time-self.start_time)*self.rate+1e-5)+1)
-            times=[max(0.,self.start_time+direction*i/self.rate) for i in range(count)]
+            from mask_sampling import sample_times
+            times=sample_times(self.start_time,self.end_time,self.rate);count=len(times)
             with tempfile.TemporaryDirectory(prefix='alien-ai-') as temp:
                 folder=Path(temp);frames=[]
                 if self.sequence:
@@ -48,6 +68,7 @@ class AIMaskWorker(QThread):
                         dest=folder/f'{i:06}.jpg'
                         if image.isNull() or not image.save(str(dest),'JPG',95):raise ValueError('Cannot prepare AI frame.')
                         frames.append(str(dest))
+                        if i%10==0 or i==count-1:self.progress.emit(f'Preparing AI frames: {i+1}/{count}')
                 else:
                     self.progress.emit('Preparing video frames…')
                     self.process([CONFIG['ffmpeg'],'-v','error','-nostdin','-ss',str(min(times)),'-i',self.path,
@@ -61,10 +82,10 @@ class AIMaskWorker(QThread):
                 size=QImage(frames[0]).size()
                 image=self.seed_image.scaled(size,Qt.IgnoreAspectRatio,Qt.SmoothTransformation)
                 if image.isNull() or not image.save(frames[0],'JPG',95):raise ValueError('Cannot prepare clicked image.')
-                request=dict(frames=frames,times=times,points=self.points,seed_mask=self.seed_mask,output=str(output),device=self.device)
+                request=dict(frames=frames,times=times,coverage=[min(self.start_time,self.end_time),max(self.start_time,self.end_time)],points=self.points,seed_mask=self.seed_mask,output=str(output),device=self.device)
                 file=folder/'request.json';file.write_text(json.dumps(request),encoding='utf-8')
                 self.progress.emit('Loading SAM 2.1 Tiny…')
-                self.process([str(ai_python()),str(ROOT/'app/ai_inference.py'),str(file)],output/'inference.log')
+                self.process([str(ai_python()),str(ROOT/'app/ai_inference.py'),str(file)],output/'inference.log',output/'progress.json')
                 if self.isInterruptionRequested():raise InterruptedError('AI cancelled')
                 result=json.loads((output/'result.json').read_text(encoding='utf-8'))
             self.result.emit(result,'AI masks ready')

@@ -1,7 +1,7 @@
 """SAM 2.1 Tiny subprocess. Only this process imports PyTorch; results are atomic."""
 import os
 os.environ.setdefault('PYTORCH_ENABLE_MPS_FALLBACK','1')
-import sys,json,shutil,tempfile,gc
+import sys,json,shutil,tempfile,gc,time
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -23,6 +23,8 @@ def infer(request):
     predictor=build_sam2_video_predictor('configs/sam2.1/sam2.1_hiera_t.yaml',str(ROOT/'models/sam2.1_hiera_tiny.pt'),device=device,apply_postprocessing=False)
     frames=request['frames'];times=request['times'];output=Path(request['output']);output.mkdir(exist_ok=True)
     seed=np.asarray(Image.open(request['seed_mask']).convert('L'))>0 if request.get('seed_mask') else None
+    from ai_progress_data import progress_snapshot
+    inference_started=time.monotonic()
     keys=[];previous=seed
     # Fixed batches bound video/state memory on shared-memory MacBook Air machines.
     offset=0
@@ -42,12 +44,18 @@ def infer(request):
                     pixels=(logits[0,0]>0).cpu().numpy();previous=pixels
                     if absolute<offset:continue
                     name=f'{absolute:06}.png';Image.fromarray(pixels.astype(np.uint8)*255).save(output/name)
+                    snapshot=progress_snapshot(absolute+1,len(frames),time.monotonic()-inference_started,times[absolute],device)
+                    snapshot.update(frame_path=frames[absolute],mask_path=str(output/name))
+                    pending=output/'progress.tmp';pending.write_text(json.dumps(snapshot),encoding='utf-8')
+                    try:pending.replace(output/'progress.json')
+                    except PermissionError:pass  # A reader may briefly hold the file on Windows; next frame retries.
                     keys.append([times[absolute],name]);print(f'FRAME {absolute+1}/{len(frames)}',flush=True)
                 del state,logits
         offset=end;gc.collect()
         if device=='mps':torch.mps.empty_cache()
     keys.sort(key=lambda k:k[0])
-    result=dict(shape='raster',name='AI object',enabled=True,start=keys[0][0],end=keys[-1][0],keys=keys,coverage=[[keys[0][0],keys[-1][0]]],cache=str(output.resolve()),model='SAM 2.1 Hiera Tiny',device=device)
+    coverage=request.get('coverage',[keys[0][0],keys[-1][0]])
+    result=dict(shape='raster',name='AI object',enabled=True,start=coverage[0],end=coverage[1],keys=keys,coverage=[coverage],cache=str(output.resolve()),model='SAM 2.1 Hiera Tiny',device=device)
     temp=output/'result.tmp';temp.write_text(json.dumps(result),encoding='utf-8');temp.replace(output/'result.json')
     return result
 if __name__=='__main__':

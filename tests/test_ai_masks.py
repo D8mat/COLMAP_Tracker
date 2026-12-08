@@ -7,6 +7,14 @@ from ai_raster import raster_path
 from motion_masks import validate_masks,active
 
 class AIMaskContracts(unittest.TestCase):
+    def test_full_clip_sampling_has_no_301_frame_cap(self):
+        from mask_sampling import sample_times
+        forward=sample_times(.3,12.,29)
+        self.assertEqual(len(forward),340);self.assertGreater(len(forward),301)
+        self.assertLess(12-forward[-1],1/29)
+        backward=sample_times(12.,0.,29)
+        self.assertEqual(len(backward),349);self.assertEqual(backward[-1],0)
+        self.assertEqual(sample_times(1,1,29),[1])
     def test_device_selection(self):
         def torch(mps,cuda=False):return SimpleNamespace(backends=SimpleNamespace(mps=SimpleNamespace(is_available=lambda:mps)),cuda=SimpleNamespace(is_available=lambda:cuda))
         self.assertEqual(device_for(torch(True),'auto'),'mps')

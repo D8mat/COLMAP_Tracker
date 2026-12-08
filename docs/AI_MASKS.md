@@ -33,9 +33,10 @@ requires Python 3.10–3.12; on Windows run it with a compatible Python:
 3. Wait for the red pixel mask. Further clicks include object regions;
    **Shift-click** excludes background. Corrections on the same frame retain
    earlier prompts. Esc finishes point selection.
-4. Set Steps and steps-per-second, then **Track forward** or **Track backward**.
-   These controls bound the processed interval (up to 300 steps per operation).
-   Start the next interval from a cached endpoint to continue across a long clip.
+4. Use **Track forward** to process to the end of the clip, or **Track backward**
+   to process to the beginning. Steps defaults to 0 (To clip boundary). Set a
+   positive Steps value only for a shorter test; steps-per-second controls sampling
+   density, not the length of the clip. Inference still uses bounded memory batches.
 5. Scrub or play to inspect results. To correct another frame, select the AI mask,
    choose AI mode and Draw mask, click the object there, then propagate again.
    Existing cached frames outside the replacement interval remain intact.
@@ -75,3 +76,21 @@ point, propagates across a batch boundary, exercises backwards video decoding,
 checks project reopening, cache export, Undo/Redo and cancellation.
 Windows CPU inference was tested during implementation. Physical Apple Silicon
 MPS execution and performance still require a test on the target Mac.
+
+
+## Live progress preview
+
+Motion masks displays a small live preview of the latest completed AI frame with
+a red mask overlay, percentage, completed/total frames, source timestamp, device,
+processing rate and estimated remaining inference time. The source playhead stays
+where you selected the object; the preview does not commit partial results.
+
+Preparation and model loading show an indeterminate indicator. ETA appears after
+three completed frames and uses elapsed inference time including batch setup.
+It is an estimate and can increase when processing slows down. Cached overlapping
+frames at batch boundaries are not counted twice. Backward tracking counts
+completed work upwards while the source timestamp moves backwards.
+
+Completion keeps the last preview at 100%. Cancel/error clears the provisional
+preview and keeps previously completed project masks. Starting a new job clears
+old progress; opening/new projects and Undo/Redo clear the temporary preview.

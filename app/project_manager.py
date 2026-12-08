@@ -120,7 +120,7 @@ class ProjectManager(QObject):
         if hasattr(w,'mask_panel'):w.mask_panel.restore([])
         self.recovery.discard()
         w.frame_cache.configure(None,[]);w._requested_frame=None;w._pending_video_frame=None
-        w._source_image=None
+        w._source_image=None;w._source_timestamp=None
         w.track_data=None;w.track_data_panel.set_tracks(None,30.);w.track_data_button.setEnabled(False);w.track_data_dock.hide()
         for widget in (w.image,w.video_widget):widget.reprojection.clear()
         if hasattr(w,'pending_source_position'):del w.pending_source_position

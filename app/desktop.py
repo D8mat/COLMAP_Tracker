@@ -62,7 +62,7 @@ class Window(QMainWindow):
         self.images=None; self.model_fps=30.; self.playing=False; self.frame=1; self.export_process=None
         self.source_mode=False; self.log_offset=0
         self._pending_video_frame=None;self._source_scheduled=False;self._requested_frame=None
-        self._source_image=None;self._source_range_stop=False
+        self._source_image=None;self._source_timestamp=None;self._source_range_stop=False
         self.frame_cache=FrameCache(self);self.frame_cache.ready.connect(self.solved_frame_ready)
         self.preview_timer=QTimer(self);self.preview_timer.setSingleShot(True);self.preview_timer.setTimerType(Qt.PreciseTimer);self.preview_timer.timeout.connect(self.advance_solved)
         self.mesh_after_tracking=False
@@ -321,7 +321,7 @@ class Window(QMainWindow):
             lo,hi=self.transport.bounds()
             if self.transport.source_frame>hi:
                 self.finish_source_range();return
-        self._source_image=image;self.video_widget.set_native_size(image.size());self.refresh_image_view()
+        self._source_timestamp=timestamp/1e6;self._source_image=image;self.video_widget.set_native_size(image.size());self.refresh_image_view()
         if self.video.text()==getattr(self,'model_video',None):
             timestamp=frame.startTime() if frame.startTime()>=0 else self.player.position()*1000
             frame_number=1+round(timestamp/1e6*self.model_fps);pose=self.pose_by_frame.get(frame_number)
@@ -421,6 +421,7 @@ class Window(QMainWindow):
         if not Path(self.video.text()).is_file():self.status.setText('Select an existing video first.'); return
         self.pause(); self.source_mode=True; self.image_stack.setCurrentWidget(self.video_widget)
         self._pending_video_frame=None
+        self._source_image=None;self._source_timestamp=None;self.video_widget.clear()
         self.image_title.setText('SOURCE VIDEO'); self.player.setSource(QUrl.fromLocalFile(self.video.text()))
         if self.video.text()!=getattr(self,'model_video',None):self.camera_editor.set_frame(-1)
         self.player.setPosition(0); self.slider.setRange(0,int(self.player.duration()))

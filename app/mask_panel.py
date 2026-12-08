@@ -10,6 +10,7 @@ from PySide6.QtGui import QImage,QPainter,QPen,QColor,QPolygonF
 from PySide6.QtWidgets import (QWidget,QVBoxLayout,QHBoxLayout,QPushButton,QListWidget,
     QLabel,QDockWidget,QSpinBox,QDoubleSpinBox,QCheckBox,QComboBox,QScrollArea)
 from motion_masks import rectangle,geometry,vertices,put_key,active,track_rectangle,validate_masks
+from ai_progress_view import AIProgressView
 from pipeline import CONFIG
 
 
@@ -94,11 +95,12 @@ class MaskPanel(QObject):
         self.start=QDoubleSpinBox();self.end=QDoubleSpinBox()
         for field in (self.start,self.end):field.setRange(0,1e7);field.setDecimals(3);field.setKeyboardTracking(False);row.addWidget(field);field.valueChanged.connect(self.controls)
         row=QHBoxLayout();layout.addLayout(row)
-        self.steps=QSpinBox();self.steps.setRange(1,300);self.steps.setValue(60);row.addWidget(QLabel('Steps'));row.addWidget(self.steps)
+        self.steps=QSpinBox();self.steps.setRange(0,300);self.steps.setValue(0);self.steps.setSpecialValueText('To clip boundary');self.steps.setToolTip('0: track to the end or beginning of the clip. Set a number only to limit the run.');row.addWidget(QLabel('Steps (0 = all)'));row.addWidget(self.steps)
         self.rate=QSpinBox();self.rate.setRange(1,60);self.rate.setValue(10);row.addWidget(QLabel('per second'));row.addWidget(self.rate)
         row=QHBoxLayout();layout.addLayout(row)
         for title,direction in [('Track backward',-1),('Track forward',1)]:
             button=QPushButton(title);button.clicked.connect(lambda checked=False,d=direction:self.track(d));row.addWidget(button)
+        self.ai_live=AIProgressView();layout.addWidget(self.ai_live)
         self.cancel=QPushButton('Cancel tracking');self.cancel.clicked.connect(self.stop);self.cancel.setEnabled(False);layout.addWidget(self.cancel)
         delete_key=QPushButton('Remove key at current time');delete_key.clicked.connect(self.remove_key);layout.addWidget(delete_key)
         self.status=QLabel('Masks affect the next solve. Source preview only.');self.status.setWordWrap(True);layout.addWidget(self.status);layout.addStretch()
@@ -110,10 +112,12 @@ class MaskPanel(QObject):
         self.arm_deadline=0.;self.priming=False
 
     def source_changed(self,*args):
+        self.w._source_timestamp=None;self.w._source_image=None;self.w.video_widget.clear()
         if not self.worker and (self.masks or self.pen_points or self.add.isChecked()):self.restore([])
 
     def document(self):return copy.deepcopy(self.masks)
     def restore(self,masks):
+        self.ai_live.clear()
         validate_masks(masks);self.raster_images={};self.ai_points=[];self.ai_time=None;self.ai_index=-1;self.masks=copy.deepcopy(masks);self.drag=None;self.add.setChecked(False);self.refresh()
     def refresh(self):
         if hasattr(self.w,'mask_timeline'):self.w.mask_timeline.invalidate()
@@ -139,19 +143,18 @@ class MaskPanel(QObject):
     def time(self):
         w=self.w
         if w.sequence.active:return (w.sequence.frame-1)/w.sequence.data['fps']
-        if w.transport.stamps:return w.transport.stamps[max(0,min(len(w.transport.stamps)-1,w.transport.source_frame-1))]
-        return None
+        return w._source_timestamp
     def duration(self):
         w=self.w
         if w.sequence.active:return (len(w.sequence.data['files'])-1)/w.sequence.data['fps']
-        return w.transport.stamps[-1] if w.transport.stamps else 0
+        return w.transport.stamps[-1] if w.transport.stamps else max(0.,w.player.duration()/1000.-.001)
     def notice(self,message):
         self.status.setText(message);self.w.status.setText(message)
     def busy(self):return bool(self.worker or self.w.job or self.w.loader or self.w.mesh_panel.running)
     def ready(self):
         if self.busy():self.notice('Finish or cancel the current operation before editing masks.');return False
         if not self.w.source_mode:self.notice('Use Draw mask to open the source preview.');return False
-        if self.time() is None:self.notice('Waiting for source frame indexing.');return False
+        if self.time() is None:self.notice('Waiting for a decoded source frame.');return False
         pix=self.w.video_widget.pixmap()
         if pix is None or pix.isNull():self.notice('Waiting for the source image to load.');return False
         return True
@@ -171,7 +174,7 @@ class MaskPanel(QObject):
         w.pause();w.hide_overlay_toggle.setChecked(False)
         if not w.source_mode:
             target=max(0.,(w.frame-1)/w.model_fps) if w.poses else 0.
-            w.video_widget.clear();w._source_image=None;w.preview_source()
+            w.video_widget.clear();w._source_image=None;w._source_timestamp=None;w.preview_source()
             if w.sequence.active:w.sequence.request(1+round(target*w.sequence.data['fps']))
             else:
                 w.pending_source_position=round(target*1000)
@@ -191,11 +194,9 @@ class MaskPanel(QObject):
             self.w.player.pause();self.priming=False
         if not self.ready():
             if time.monotonic()>self.arm_deadline:
-                self.add.setChecked(False);self.notice('Source preview is not ready. Check that the video opens and ffprobe is available, then try Draw mask again.')
+                reason=self.w.player.errorString() or self.status.text()
+                self.add.setChecked(False);self.notice('Source preview unavailable: '+reason+' Try reopening the source video.')
             return
-        if not self.w.sequence.active:
-            frame=self.w.video_sink.videoFrame()
-            if frame.isValid() and frame.startTime()>=0:self.w.transport.accept_source(frame.startTime()/1e6)
         self.arm_timer.stop()
         if self.priming:self.w.player.pause();self.priming=False
         self.drawing=True;self.add.setText('Cancel drawing (Esc)')
@@ -356,7 +357,7 @@ class MaskPanel(QObject):
         if not active(mask,t):self.notice('Seek to a frame with this AI mask, or click the object again there.');return
         seed=str(raster_path(mask,t))
         if not Path(seed).is_file():self.notice('AI mask cache is missing. Select the object again.');return
-        end=max(0,min(self.duration(),t+direction*self.steps.value()/self.rate.value()))
+        end=(self.duration() if direction>0 else 0.) if self.steps.value()==0 else max(0,min(self.duration(),t+direction*self.steps.value()/self.rate.value()))
         if abs(end-t)*self.rate.value()<1-1e-6:self.notice('No more frames in this direction.');return
         self.ai_index=self.list.currentRow();self.start_ai(t,end,[],seed,False)
     def start_ai(self,start,end,points,seed,preview):
@@ -365,14 +366,17 @@ class MaskPanel(QObject):
         self.w.pause();self.drawing=False;self.drag=None;self.arm_timer.stop();self.ai_preview=preview
         image=self.w.video_widget.pixmap().toImage()
         self.worker=AIMaskWorker(self.w.video.text(),self.w.sequence.data if self.w.sequence.active else None,start,end,self.rate.value(),points,image,seed,['auto','cpu','mps'][self.ai_device.currentIndex()])
-        self.worker.result.connect(self.ai_result);self.worker.progress.connect(self.notice);self.worker.finished.connect(self.finished)
+        self.worker.result.connect(self.ai_result);self.worker.progress.connect(self.notice);self.worker.progress.connect(self.ai_live.stage);self.worker.preview_ready.connect(self.ai_live.present);self.worker.finished.connect(self.finished)
+        self.ai_live.begin();QTimer.singleShot(0,lambda:self.scroll.ensureWidgetVisible(self.cancel))
         self.lock_controls(True);self.w.set_busy(True);self.notice('Loading SAM 2.1 Tiny…');self.worker.start()
     def ai_result(self,result,message):
         if result is None:
             self.add.setChecked(False)
-            if 'cancel' in message.lower():self.notice('AI cancelled. Previous masks kept.');return
+            if 'cancel' in message.lower():
+                self.ai_live.finish(False,'Cancelled - provisional preview discarded.');self.notice('AI cancelled. Previous masks kept.');return
             self.status.setToolTip(message)
             detail=message.strip().splitlines()[-1][-300:] if message.strip() else 'Unknown error'
+            self.ai_live.finish(False,'AI failed: '+detail)
             self.notice('AI failed: '+detail+' Try AI device: CPU if MPS failed.');return
         import shutil,uuid
         # Merge into a new immutable cache; undo keeps referencing the previous cache.
@@ -382,7 +386,7 @@ class MaskPanel(QObject):
                 if lo-1e-5<=t<=hi+1e-5:continue
                 target='old_'+uuid.uuid4().hex+'.png'
                 try:shutil.copyfile(Path(previous['cache'])/name,Path(result['cache'])/target)
-                except OSError as exc:self.add.setChecked(False);self.notice('AI merge failed: '+str(exc));return
+                except OSError as exc:self.ai_live.finish(False,'Could not save result');self.add.setChecked(False);self.notice('AI merge failed: '+str(exc));return
                 result['keys'].append([t,target])
             spans=sorted(previous.get('coverage',[[previous['start'],previous['end']]])+result['coverage']);merged=[]
             for a,b in spans:
@@ -393,6 +397,7 @@ class MaskPanel(QObject):
             self.masks[self.ai_index]=result
         else:
             result['name']=f'AI object {len(self.masks)+1}';self.masks.append(result);self.ai_index=len(self.masks)-1
+        self.ai_live.finish(True,'Complete')
         self.raster_images={};self.refresh();self.list.setCurrentRow(self.ai_index);self.changed()
         self.add.setChecked(False)
         if self.ai_preview:
@@ -403,7 +408,8 @@ class MaskPanel(QObject):
         if not self.ready() or self.current() is None:return
         self.abort_drag();self.w.pause();mask=self.current();t=self.time()
         if not active(mask,t):self.status.setText('Current time is outside the enabled mask range.');return
-        end=max(mask['start'],min(mask['end'],t+direction*self.steps.value()/self.rate.value()))
+        boundary=min(self.duration(),mask['end']) if direction>0 else mask['start']
+        end=boundary if self.steps.value()==0 else max(mask['start'],min(mask['end'],t+direction*self.steps.value()/self.rate.value()))
         # Preserve existing corrections: stop before the next key in this direction.
         ahead=[k[0] for k in mask['keys'] if (k[0]-t)*direction>1e-5]
         if ahead:end=min(end,min(ahead)) if direction>0 else max(end,max(ahead))

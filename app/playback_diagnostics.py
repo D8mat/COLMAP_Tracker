@@ -72,5 +72,5 @@ class PlaybackDiagnostics:
         fps=(len(recent)-1)/(now-recent[0]) if playing and len(recent)>1 and recent[-1]>recent[0] else 0
         values=[]
         for name in ('Image decode','Video convert','Image paint','3D paint'):
-            sample=list(self.samples[name]);values.append(f'{name}: {sum(sample)/len(sample):.1f} ms' if sample else name+': â€”')
-        self.label.setText(('Playing' if playing else 'Paused')+f' Â· Displayed: {fps:.1f} fps Â· Skipped frame IDs: {self.dropped}\n'+' | '.join(values)+'\nDistinct image paints; skips include missing solved frames. Video convert excludes codec decoding. Paint timings measure CPU submission, not GPU completion.')
+            sample=list(self.samples[name]);values.append(f'{name}: {sum(sample)/len(sample):.1f} ms' if sample else name+': \u2014')
+        self.label.setText(('Playing' if playing else 'Paused')+f' \u00b7 Displayed: {fps:.1f} fps \u00b7 Skipped frame IDs: {self.dropped}\n'+' | '.join(values)+'\nDistinct image paints; skips include missing solved frames. Video convert excludes codec decoding. Paint timings measure CPU submission, not GPU completion.')

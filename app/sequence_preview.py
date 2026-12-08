@@ -47,7 +47,7 @@ class SequencePreview(QObject):
         self.w.video.setReadOnly(False)
 
     def show(self):
-        w=self.w;w.pause();w.source_mode=True;w.player.setSource(QUrl());w._pending_video_frame=None;w._source_image=None
+        w=self.w;w.pause();w.source_mode=True;w.player.setSource(QUrl());w._pending_video_frame=None;w._source_image=None;w._source_timestamp=None
         w.image_stack.setCurrentWidget(w.video_widget);w.video_widget.set_native_size(QSize(*self.data['size']))
         w.transport.stop_indexer();w.transport.stamps=[];w.transport.source_path=''
         w.slider.setRange(1,len(self.data['files']));self.request(self.frame);w.transport.refresh()
