@@ -63,7 +63,7 @@ def run():
         # Track polygon vertices using the actual sequence worker.
         w.transport.go(1);until(lambda:w.sequence.frame==1)
         p.restore([dict(name='Tracked polygon',shape='polygon',enabled=True,start=0,end=.1,keys=[[0,100/640,150/480,164/640,150/480,164/640,214/480,100/640,214/480]])])
-        p.rate.setValue(10);p.steps.setValue(1);p.track(1);until(lambda:p.worker is None)
+        p.steps.setValue(1);p.track(1);until(lambda:p.worker is None)
         assert len(p.masks[0]['keys'])==2,p.status.text()
         np.testing.assert_allclose(np.array(geometry(p.masks[0],.1))-geometry(p.masks[0],0),[4/640,0]*4,atol=.002)
         # Timeline shows ranges/keys and clicks seek to the selected source frame.

@@ -34,9 +34,9 @@ requires Python 3.10–3.12; on Windows run it with a compatible Python:
    **Shift-click** excludes background. Corrections on the same frame retain
    earlier prompts. Esc finishes point selection.
 4. Use **Track forward** to process to the end of the clip, or **Track backward**
-   to process to the beginning. Steps defaults to 0 (To clip boundary). Set a
-   positive Steps value only for a shorter test; steps-per-second controls sampling
-   density, not the length of the clip. Inference still uses bounded memory batches.
+   to process to the beginning. Frame limit defaults to 0 (To clip boundary). Set a
+   positive limit only for a shorter run. Every consecutive source frame is processed;
+   there is no sampling-rate or frame-skipping option. Inference still uses bounded memory batches.
 5. Scrub or play to inspect results. To correct another frame, select the AI mask,
    choose AI mode and Draw mask, click the object there, then propagate again.
    Existing cached frames outside the replacement interval remain intact.
@@ -58,7 +58,7 @@ processing, not a promise of realtime inference on a MacBook Air.
 
 The cached PNGs preserve holes and disconnected components. Playback reads the
 nearest cached sample; it does not rerun AI or interpolate raster boundaries.
-Unprocessed gaps between separate runs stay unmasked and are shown as gaps on the timeline. Increase the sample rate for fast movement. A vanished object can yield an empty
+Unprocessed gaps between separate runs stay unmasked and are shown as gaps on the timeline. Every source frame is tracked, including fractional-FPS and variable-rate video. A vanished object can yield an empty
 mask. Existing reconstruction results change only after a new solve.
 
 Each operation writes an immutable cache under `projects/.ai_masks/`. A project

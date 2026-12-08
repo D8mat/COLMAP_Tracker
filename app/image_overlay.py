@@ -2,7 +2,7 @@
 from playback_diagnostics import timed
 import math
 from PySide6.QtCore import Qt,QPointF,QRectF,QSize,Signal
-from PySide6.QtGui import QPainter,QColor,QPen
+from PySide6.QtGui import QPainter,QColor,QPen,QImage,QPixmap
 from PySide6.QtWidgets import QLabel,QSizePolicy
 from scene_geometry import transform_matrix
 from floor_grid import project_floor
@@ -78,10 +78,27 @@ class OverlayImage(QLabel):
 
     @timed('Image paint')
     def paintEvent(self,event):
-        painter=QPainter(self);painter.fillRect(self.rect(),QColor('#171717'));pix=self.pixmap()
+        painter=QPainter(self)
+        self.draw_canvas(painter,self.pixmap(),self.image_rect(),QRectF(self.rect()))
+        painter.end()
+
+    def export_image(self,image):
+        # Render the full image directly, independent of widget size, Retina,
+        # inspection zoom/pan, loupe and interactive preview resolution limits.
+        size=image.size() if image is not None and not image.isNull() else self.native_size
+        result=QImage(size,QImage.Format_RGB32);result.fill(QColor('#171717'))
+        painter=QPainter(result)
+        try:
+            self.draw_canvas(painter,QPixmap.fromImage(image) if image is not None else None,
+                             QRectF(0,0,size.width(),size.height()),QRectF(0,0,size.width(),size.height()),export=True)
+        finally:painter.end()
+        return result
+
+    def draw_canvas(self,painter,pix,rect,bounds,export=False):
+        painter.fillRect(bounds,QColor('#171717'));self.overlay_error=''
         if pix is None or pix.isNull():
-            painter.setPen(QColor('#d7d7d7'));painter.drawText(self.rect(),Qt.AlignCenter|Qt.TextWordWrap,self.text());painter.end();return
-        rect=self.image_rect();overlay=None;grid=None
+            painter.setPen(QColor('#d7d7d7'));painter.drawText(bounds,Qt.AlignCenter|Qt.TextWordWrap,self.text());return
+        overlay=None;grid=None
         if not self.hide_overlays:self.reprojection.prepare(self.camera,self.viewport.pose,rect)
         if not self.hide_overlays and self.camera is not None and self.viewport.pose is not None:
             draw_objects=self.enabled_overlay and any(o.get('visible',True) for o in self.viewport.objects)
@@ -90,7 +107,7 @@ class OverlayImage(QLabel):
             if draw_objects or draw_points or draw_mesh:
                 try:
                     # Bound the distortion-map allocation when inspecting a full-resolution image.
-                    render_size=pix.size().scaled(QSize(self.overlay_limit,self.overlay_limit),Qt.KeepAspectRatio) if max(pix.width(),pix.height())>self.overlay_limit else pix.size()
+                    render_size=pix.size().scaled(QSize(self.overlay_limit,self.overlay_limit),Qt.KeepAspectRatio) if not export and max(pix.width(),pix.height())>self.overlay_limit else pix.size()
                     overlay=self.renderer.render(self.viewport,self.camera,render_size,points=draw_points,mesh=draw_mesh,objects=draw_objects,point_size=self.cloud_size,point_color=self.cloud_color);self.overlay_error=''
                 except Exception as exc:self.overlay_error=str(exc)
             else:self.overlay_error=''
@@ -106,12 +123,11 @@ class OverlayImage(QLabel):
             if not self.hide_overlays:self.reprojection.draw(painter,rect)
             painter.restore()
         draw_content()
-        if self.loupe and self.cursor_point is not None and rect.contains(self.cursor_point):
+        if not export and self.loupe and self.cursor_point is not None and rect.contains(self.cursor_point):
             lens=QRectF(self.width()-162,12,150,150);painter.save();painter.setClipRect(lens);painter.fillRect(lens,QColor('#171717'))
             painter.translate(lens.center());painter.scale(3,3);painter.translate(-self.cursor_point);draw_content();painter.restore()
             painter.setPen(QPen(QColor('#7cadf0'),2));painter.drawRect(lens)
         if not self.hide_overlays and hasattr(self,'motion_masks'):self.motion_masks.draw(painter,rect)
         if self.overlay_error:
-            painter.setPen(QColor('#d7d7d7'));painter.drawText(self.rect().adjusted(8,8,-8,-8),Qt.TextWordWrap,'Overlay: '+self.overlay_error)
-        if not self.hide_overlays:self.reprojection.legend(painter,self.rect())
-        painter.end()
+            painter.setPen(QColor('#d7d7d7'));painter.drawText(bounds.adjusted(8,8,-8,-8),Qt.TextWordWrap,'Overlay: '+self.overlay_error)
+        if not self.hide_overlays:self.reprojection.legend(painter,bounds)

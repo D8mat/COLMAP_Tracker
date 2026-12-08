@@ -22,7 +22,7 @@ try:
     model=ROOT/'validation/p0';w.pending=(model,model,30000/1001);w.model_loaded(read_model(model));app.processEvents()
     w.transport.ranges['solved']=(2,6);w.seek(3);original=w.image.pixmap().toImage()
     w.hide_overlay_toggle.setChecked(True);w.preview_export.start(folder/'hidden.mp4');wait()
-    info=probe(folder/'hidden.mp4');assert int(info['nb_frames'])==5;assert abs(eval(info['avg_frame_rate'])-30000/1001)<.001
+    info=probe(folder/'hidden.mp4');assert (info['width'],info['height'])==(320,240);assert int(info['nb_frames'])==5;assert abs(eval(info['avg_frame_rate'])-30000/1001)<.001
     assert w.frame==3 and w.image.pixmap().toImage()==original
     w.hide_overlay_toggle.setChecked(False);w.floor_toggle.setChecked(True)
     w.viewport.add_primitive('Cube');w.cloud_toggle.setChecked(True)
@@ -52,6 +52,27 @@ try:
             app.processEvents();time.sleep(.01);assert time.monotonic()<deadline
         assert not (folder/'failed.mp4').exists() and 'Preview export:' in w.status.text()
     finally:CONFIG['ffmpeg']=old
+    from PySide6.QtGui import QColor,QPainter
+    from PySide6.QtCore import QPointF
+    hires=folder/'hires';hires.mkdir(exist_ok=True)
+    image=QImage(1280,720,QImage.Format_RGB32);image.fill(QColor('#808080'))
+    painter=QPainter(image)
+    for x,y,color in [(0,0,'red'),(1216,0,'green'),(0,656,'blue'),(1216,656,'yellow')]:
+        painter.fillRect(x,y,64,64,QColor(color))
+    painter.end();image.save(str(hires/'0001.png'))
+    data=scan_sequence(hires,24.);data['size']=[1280,720];w.sequence.configure(hires,data);w.sequence.show()
+    w.preview_quality.setCurrentIndex(3);w.hide_overlay_toggle.setChecked(True)
+    w.video_widget.zoom=2.;w.video_widget.pan=QPointF(180,-90)
+    assert w.video_widget.export_image(image)==image,'Export changes/crops full-resolution image'
+    w.preview_export.start(folder/'full-resolution.mp4');wait()
+    info=probe(folder/'full-resolution.mp4');assert (info['width'],info['height'])==(1280,720)
+    subprocess.run([CONFIG['ffmpeg'],'-v','error','-y','-i',str(folder/'full-resolution.mp4'),'-frames:v','1',str(folder/'full-check.png')],check=True)
+    decoded=QImage(str(folder/'full-check.png'))
+    for x,y in [(32,32),(1248,32),(32,688),(1248,688)]:
+        a=image.pixelColor(x,y);b=decoded.pixelColor(x,y)
+        assert max(abs(a.red()-b.red()),abs(a.green()-b.green()),abs(a.blue()-b.blue()))<12
+    assert w.video_widget.zoom==2. and w.video_widget.pan==QPointF(180,-90)
+    print('PASS 1280x720 export at Preview 480 with zoom/pan: all four corners preserved')
     print('PASS sequence with masks and encoder failure cleanup')
     print('PASS solved MP4 frame count/FPS, overlay toggle, preview restore, cancel preserves output, source video export')
 finally:

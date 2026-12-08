@@ -74,3 +74,12 @@ def project_camera(vertices,camera):
             x,y=x*radial+2*t1*x*y+t2*(r2+2*x*x),y*radial+t1*(r2+2*y*y)+2*t2*x*y
     else:raise ValueError('Unsupported overlay camera: '+model)
     return np.column_stack((fx*x+cx,fy*y+cy))
+
+
+def floor_snap_position(item,scene,floor_height):
+    """Move the lowest mesh vertex to the world XY floor, preserving world X/Y."""
+    vertices,_=mesh_geometry(item['kind'])
+    parent=transform_matrix(scene);world=parent@transform_matrix(item)
+    lowest=float((vertices@world[:3,:3].T+world[:3,3])[:,2].min())
+    delta=np.linalg.solve(parent[:3,:3],np.array([0.,0.,float(floor_height)-lowest]))
+    return (np.asarray(item['position'],dtype=float)+delta).tolist()

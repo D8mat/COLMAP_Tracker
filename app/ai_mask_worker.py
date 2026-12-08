@@ -10,8 +10,8 @@ def ai_ready():return ai_python().is_file() and (ROOT/'models/sam2.1_hiera_tiny.
 
 class AIMaskWorker(QThread):
     result=Signal(object,str);progress=Signal(str);preview_ready=Signal(object)
-    def __init__(self,path,sequence,start,end,rate,points,seed_image,seed_mask='',device='auto'):
-        super().__init__();self.path=path;self.sequence=copy.deepcopy(sequence);self.start_time=start;self.end_time=end;self.rate=rate
+    def __init__(self,path,sequence,start,end,rate,points,seed_image,seed_mask='',device='auto',samples=None):
+        super().__init__();self.path=path;self.sequence=copy.deepcopy(sequence);self.start_time=start;self.end_time=end;self.samples=copy.deepcopy(samples)
         self.points=copy.deepcopy(points);self.seed_image=seed_image.copy();self.seed_mask=seed_mask;self.device=device
     def read_preview(self,path):
         if self.isInterruptionRequested():return
@@ -55,15 +55,16 @@ class AIMaskWorker(QThread):
         output=ROOT/'projects/.ai_masks'/uuid.uuid4().hex;output.mkdir(parents=True)
         try:
             direction=1 if self.end_time>=self.start_time else -1
-            from mask_sampling import sample_times
-            times=sample_times(self.start_time,self.end_time,self.rate);count=len(times)
+            from mask_frames import frame_samples,source_stamps,frame_filter
+            samples=self.samples if self.samples is not None else frame_samples(source_stamps(self.path,self.sequence,self.isInterruptionRequested),self.start_time,self.end_time)
+            times=[t for index,t in samples];count=len(times)
             with tempfile.TemporaryDirectory(prefix='alien-ai-') as temp:
                 folder=Path(temp);frames=[]
                 if self.sequence:
                     from preview_cache import FrameCache
                     for i,t in enumerate(times):
                         if self.isInterruptionRequested():raise InterruptedError('AI cancelled')
-                        index=min(len(self.sequence['files'])-1,max(0,int(t*self.sequence['fps']+1e-6)))
+                        index=samples[i][0]
                         image=FrameCache.decode(str(Path(self.path)/self.sequence['files'][index]),(768,768))
                         dest=folder/f'{i:06}.jpg'
                         if image.isNull() or not image.save(str(dest),'JPG',95):raise ValueError('Cannot prepare AI frame.')
@@ -71,8 +72,8 @@ class AIMaskWorker(QThread):
                         if i%10==0 or i==count-1:self.progress.emit(f'Preparing AI frames: {i+1}/{count}')
                 else:
                     self.progress.emit('Preparing video frames…')
-                    self.process([CONFIG['ffmpeg'],'-v','error','-nostdin','-ss',str(min(times)),'-i',self.path,
-                        '-vf',f'fps={self.rate}:start_time=0,scale=768:768:force_original_aspect_ratio=decrease',
+                    self.process([CONFIG['ffmpeg'],'-v','error','-nostdin','-i',self.path,
+                        '-vf',frame_filter(samples,768),'-vsync','0',
                         '-frames:v',str(count),str(folder/'%06d.jpg')],output/'decode.log')
                     frames=[str(p) for p in sorted(folder.glob('*.jpg'))]
                     if direction<0:frames.reverse()

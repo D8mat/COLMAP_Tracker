@@ -51,7 +51,7 @@ def run():
         w.history.undo();assert not p.masks;w.history.redo();assert len(p.masks)==1
         # Use exact seed pixels to measure tracking independently of mouse rounding.
         p.masks[0]['keys']=[[0.,100/640,150/480,.1,64/480]];p.changed()
-        p.steps.setValue(10);p.rate.setValue(10);p.track(1);until(lambda:p.worker is None)
+        p.steps.setValue(10);p.track(1);until(lambda:p.worker is None)
         assert len(p.masks[0]['keys'])==11,p.status.text()
         np.testing.assert_allclose(rectangle(p.masks[0],1),[140/640,170/480,.1,64/480],atol=.004)
         tracked=p.document();w.history.undo();assert len(p.masks[0]['keys'])==1;w.history.redo();assert p.document()==tracked

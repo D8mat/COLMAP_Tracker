@@ -21,25 +21,27 @@ def gray(image):
 
 class MaskWorker(QThread):
     result=Signal(object,str);progress=Signal(int)
-    def __init__(self,path,sequence,start,end,fps,rect):
-        super().__init__();self.path=path;self.sequence=copy.deepcopy(sequence);self.start_time=start;self.end_time=end;self.fps=fps;self.rect=list(rect)
+    def __init__(self,path,sequence,start,end,fps,rect,samples=None):
+        super().__init__();self.path=path;self.sequence=copy.deepcopy(sequence);self.start_time=start;self.end_time=end;self.samples=copy.deepcopy(samples);self.rect=list(rect)
 
     def run(self):
         keys=[];message='Tracking complete'
         try:
             direction=1 if self.end_time>=self.start_time else -1
-            count=int(abs(self.end_time-self.start_time)*self.fps+1e-5)+1
-            times=[max(0.,self.start_time+direction*i/self.fps) for i in range(count)]
+            from mask_frames import frame_samples,source_stamps,frame_filter
+            samples=self.samples if self.samples is not None else frame_samples(source_stamps(self.path,self.sequence,self.isInterruptionRequested),self.start_time,self.end_time)
+            times=[t for index,t in samples];count=len(times)
+            indices=dict((t,index) for index,t in samples)
             with tempfile.TemporaryDirectory(prefix='alien-mask-') as temp:
                 if self.sequence:
                     from preview_cache import FrameCache
                     def read(t):
-                        index=min(len(self.sequence['files'])-1,max(0,int(t*self.sequence['fps']+1e-6)))
+                        index=indices[t]
                         return FrameCache.decode(str(Path(self.path)/self.sequence['files'][index]),(640,640))
                 else:
                     low=min(times);output=str(Path(temp)/'%06d.png')
-                    command=[CONFIG['ffmpeg'],'-v','error','-nostdin','-ss',str(low),'-i',self.path,
-                        '-vf',f'fps={self.fps}:start_time=0,scale=640:640:force_original_aspect_ratio=decrease',
+                    command=[CONFIG['ffmpeg'],'-v','error','-nostdin','-i',self.path,
+                        '-vf',frame_filter(samples,640),'-vsync','0',
                         '-frames:v',str(count),output]
                     with (Path(temp)/'ffmpeg.log').open('w+') as log:
                         process=subprocess.Popen(command,stdout=log,stderr=log,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
@@ -57,7 +59,8 @@ class MaskWorker(QThread):
                     files=sorted(Path(temp).glob('*.png'))
                     if len(files)!=count:raise ValueError('Could not decode the requested range. Shorten it and try again.')
                     ordered=files if direction>0 else list(reversed(files))
-                    def read(t):return QImage(str(ordered[round(abs(t-self.start_time)*self.fps)]))
+                    paths=dict(zip(times,ordered))
+                    def read(t):return QImage(str(paths[t]))
                 previous=None;rect=self.rect
                 for i,t in enumerate(times):
                     if self.isInterruptionRequested():message='Tracking cancelled; partial result discarded';keys=[];break
@@ -95,8 +98,8 @@ class MaskPanel(QObject):
         self.start=QDoubleSpinBox();self.end=QDoubleSpinBox()
         for field in (self.start,self.end):field.setRange(0,1e7);field.setDecimals(3);field.setKeyboardTracking(False);row.addWidget(field);field.valueChanged.connect(self.controls)
         row=QHBoxLayout();layout.addLayout(row)
-        self.steps=QSpinBox();self.steps.setRange(0,300);self.steps.setValue(0);self.steps.setSpecialValueText('To clip boundary');self.steps.setToolTip('0: track to the end or beginning of the clip. Set a number only to limit the run.');row.addWidget(QLabel('Steps (0 = all)'));row.addWidget(self.steps)
-        self.rate=QSpinBox();self.rate.setRange(1,60);self.rate.setValue(10);row.addWidget(QLabel('per second'));row.addWidget(self.rate)
+        self.steps=QSpinBox();self.steps.setRange(0,300);self.steps.setValue(0);self.steps.setSpecialValueText('To clip boundary');self.steps.setToolTip('0: track to the end or beginning of the clip. Set a number only to limit the run.');row.addWidget(QLabel('Frame limit (0 = all)'));row.addWidget(self.steps)
+        row.addWidget(QLabel('Every source frame'))
         row=QHBoxLayout();layout.addLayout(row)
         for title,direction in [('Track backward',-1),('Track forward',1)]:
             button=QPushButton(title);button.clicked.connect(lambda checked=False,d=direction:self.track(d));row.addWidget(button)
@@ -144,6 +147,13 @@ class MaskPanel(QObject):
         w=self.w
         if w.sequence.active:return (w.sequence.frame-1)/w.sequence.data['fps']
         return w._source_timestamp
+    def samples(self,start,end,limit=True):
+        from mask_frames import frame_samples
+        w=self.w
+        stamps=([i/w.sequence.data['fps'] for i in range(len(w.sequence.data['files']))]
+                if w.sequence.active else w.transport.stamps)
+        try:return frame_samples(stamps,start,end,self.steps.value() if limit else 0)
+        except ValueError as exc:self.notice(str(exc));return []
     def duration(self):
         w=self.w
         if w.sequence.active:return (len(w.sequence.data['files'])-1)/w.sequence.data['fps']
@@ -317,7 +327,7 @@ class MaskPanel(QObject):
             if mask.get('shape')=='polygon':points=list(zip(g[::2],g[1::2]))
             else:
                 x,y,w,h=g;points=[(x,y),(x+w,y),(x+w,y+h),(x,y+h)]
-            self.draw_shape(painter,points,mask['name'],i==self.list.currentRow() and self.dock.isVisible())
+            self.draw_shape(painter,points,mask['name'],i==self.list.currentRow() and self.dock.isVisible(),rect)
         if self.drag and self.drag['mode']=='new':
             x,y,w,h=self.drag['rect'];self.draw_shape(painter,[(x,y),(x+w,y),(x+w,y+h),(x,y+h)],'New mask',True)
         if self.ai_time is not None and abs(t-self.ai_time)<1e-5 and self.tool.currentIndex()==2:
@@ -328,8 +338,9 @@ class MaskPanel(QObject):
             painter.setBrush(Qt.NoBrush);painter.setPen(QPen(QColor('#ff607c'),2));painter.drawPolyline(self.screen_polygon(points))
             for point in self.screen_polygon(self.pen_points):painter.fillRect(QRectF(point.x()-4,point.y()-4,8,8),QColor('white'))
         painter.restore()
-    def draw_shape(self,painter,points,name,selected):
-        poly=self.screen_polygon(points)
+    def draw_shape(self,painter,points,name,selected,rect=None):
+        poly=(QPolygonF([QPointF(rect.x()+x*rect.width(),rect.y()+y*rect.height()) for x,y in points])
+              if rect is not None else self.screen_polygon(points))
         painter.setBrush(QColor(230,60,90,65));painter.setPen(QPen(QColor('#ff607c'),2 if selected else 1));painter.drawPolygon(poly,Qt.OddEvenFill)
         painter.drawText(poly[0]+QPointF(4,15),name)
         if selected:
@@ -357,15 +368,20 @@ class MaskPanel(QObject):
         if not active(mask,t):self.notice('Seek to a frame with this AI mask, or click the object again there.');return
         seed=str(raster_path(mask,t))
         if not Path(seed).is_file():self.notice('AI mask cache is missing. Select the object again.');return
-        end=(self.duration() if direction>0 else 0.) if self.steps.value()==0 else max(0,min(self.duration(),t+direction*self.steps.value()/self.rate.value()))
-        if abs(end-t)*self.rate.value()<1-1e-6:self.notice('No more frames in this direction.');return
+        plan=self.samples(t,self.duration() if direction>0 else 0.)
+        if not plan:return
+        if len(plan)<2:self.notice('No more frames in this direction.');return
+        end=plan[-1][1]
         self.ai_index=self.list.currentRow();self.start_ai(t,end,[],seed,False)
     def start_ai(self,start,end,points,seed,preview):
         from ai_mask_worker import AIMaskWorker,ai_ready
         if not ai_ready():self.show_ai_setup();return
+        plan=[(0,start)] if preview else self.samples(start,end)
+        if not plan:return
+        if not preview:start,end=plan[0][1],plan[-1][1]
         self.w.pause();self.drawing=False;self.drag=None;self.arm_timer.stop();self.ai_preview=preview
         image=self.w.video_widget.pixmap().toImage()
-        self.worker=AIMaskWorker(self.w.video.text(),self.w.sequence.data if self.w.sequence.active else None,start,end,self.rate.value(),points,image,seed,['auto','cpu','mps'][self.ai_device.currentIndex()])
+        self.worker=AIMaskWorker(self.w.video.text(),self.w.sequence.data if self.w.sequence.active else None,start,end,0,points,image,seed,['auto','cpu','mps'][self.ai_device.currentIndex()],samples=plan)
         self.worker.result.connect(self.ai_result);self.worker.progress.connect(self.notice);self.worker.progress.connect(self.ai_live.stage);self.worker.preview_ready.connect(self.ai_live.present);self.worker.finished.connect(self.finished)
         self.ai_live.begin();QTimer.singleShot(0,lambda:self.scroll.ensureWidgetVisible(self.cancel))
         self.lock_controls(True);self.w.set_busy(True);self.notice('Loading SAM 2.1 Tiny…');self.worker.start()
@@ -409,15 +425,18 @@ class MaskPanel(QObject):
         self.abort_drag();self.w.pause();mask=self.current();t=self.time()
         if not active(mask,t):self.status.setText('Current time is outside the enabled mask range.');return
         boundary=min(self.duration(),mask['end']) if direction>0 else mask['start']
-        end=boundary if self.steps.value()==0 else max(mask['start'],min(mask['end'],t+direction*self.steps.value()/self.rate.value()))
+        end=boundary
         # Preserve existing corrections: stop before the next key in this direction.
         ahead=[k[0] for k in mask['keys'] if (k[0]-t)*direction>1e-5]
         if ahead:end=min(end,min(ahead)) if direction>0 else max(end,max(ahead))
-        if abs(end-t)*self.rate.value()<1:self.status.setText('No room before the next key or range boundary.');return
+        plan=self.samples(t,end)
+        if not plan:return
+        if len(plan)<2:self.status.setText('No room before the next key or range boundary.');return
+        end=plan[-1][1]
         self.tracking_index=self.list.currentRow();self.track_start=t;self.track_end=end
         self.track_geometry=geometry(mask,t);self.track_rect=rectangle(mask,t)
-        self.worker=MaskWorker(self.w.video.text(),self.w.sequence.data if self.w.sequence.active else None,t,end,self.rate.value(),rectangle(mask,t))
-        self.worker.result.connect(self.tracked);self.worker.progress.connect(lambda n:self.status.setText(f'Tracking mask: {n} steps'))
+        self.worker=MaskWorker(self.w.video.text(),self.w.sequence.data if self.w.sequence.active else None,t,end,0,rectangle(mask,t),samples=plan)
+        self.worker.result.connect(self.tracked);self.worker.progress.connect(lambda n:self.status.setText(f'Tracking mask: {n} frames'))
         self.worker.finished.connect(self.finished);self.lock_controls(True);self.w.set_busy(True);self.worker.start()
     def tracked(self,keys,message):
         mask=self.masks[self.tracking_index]

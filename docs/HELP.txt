@@ -259,7 +259,7 @@ For performance reports include playback mode, source resolution/FPS, preview qu
 MOTION MASKS (Masks > Motion masks)
 Click Draw mask: it opens Source preview automatically, shows overlays, and waits for the image and frame index. Once the crosshair appears, hold the LEFT mouse button and drag a rectangle over the moving object. The button changes to Cancel drawing (Esc). The red region excludes features from the next camera solve; it does not edit an existing reconstruction. Multiple masks can overlap. They are stored in the project and support Undo/Redo.
 Drag inside the selected mask to move it; drag a corner to resize it. Each completed drag adds a key at the displayed source time. Esc cancels an active drag. Scrub to another time and correct the shape there: rectangles interpolate linearly between keys and hold the nearest shape outside the keyed interval, within Active seconds. Uncheck Exclude from tracking to disable a mask.
-Track forward/backward follows local image texture at the chosen steps-per-second rate (Steps = 0 processes the remaining clip; a positive value limits the run). It tracks translation only, not automatic rotation, deformation, segmentation or scale. It stops on low confidence/ambiguity or at the next existing key/range boundary. Correct size manually with corner handles. Cancellation discards partial tracking; a confidence stop keeps successful steps. Inspect masks before solving, especially around occlusions, exits and fast motion. To replace a tracked section, remove its unwanted keys or draw a new mask with a narrower active range.
+Track forward/backward follows local image texture on every consecutive source frame (Frame limit = 0 processes the remaining clip; a positive value limits the run). It tracks translation only, not automatic rotation, deformation, segmentation or scale. It stops on low confidence/ambiguity or at the next existing key/range boundary. Correct size manually with corner handles. Cancellation discards partial tracking; a confidence stop keeps successful steps. Inspect masks before solving, especially around occlusions, exits and fast motion. To replace a tracked section, remove its unwanted keys or draw a new mask with a narrower active range.
 Automatic tracking reads source frames in a worker; no originals are changed. Video analysis uses temporary resized frames, removed afterwards. The red overlay appears only in Source preview, because solved frames can be undistorted. Masks persist even when this panel is hidden; Hide overlays changes only visibility.
 During a new solve, animated masks are rasterized in original image dimensions under the job's masks folder, named e.g. frame_000001.jpg.png, with black excluded areas and white allowed areas. The existing static camera mask remains supported and is combined by COLMAP with per-image masks. Changing extraction FPS does not change the masks' time coordinates.
 
@@ -276,7 +276,7 @@ The strip directly below the playback slider shows mask active ranges (lines) an
 AI OBJECT MASKS
 New AI object (click) selects SAM 2.1 Tiny mode. Left-click includes the object; Shift-click excludes background. Wait for each result, then Track forward/backward. First install the optional backend with Setup_AI_macOS.command on Apple Silicon. See docs/AI_MASKS.md for setup, cache portability and MPS/CPU settings.
 
-Track forward/backward now defaults to the clip boundary (Steps = 0). AI tracking no longer has a hidden 301-frame limit. Basic texture tracking still stops at the next existing key, mask range boundary or loss of confidence. Cancel tracking remains available during preparation and inference.
+Track forward/backward now defaults to the clip boundary (Frame limit = 0). AI tracking no longer has a hidden 301-frame limit. Basic texture tracking still stops at the next existing key, mask range boundary or loss of confidence. Cancel tracking remains available during preparation and inference.
 
 AI LIVE PREVIEW
 During AI tracking, Motion masks shows the latest completed source frame with a red mask, percent complete, frame count, processing speed and estimated remaining inference time. The estimate appears after three frames. Preparation/model loading has no ETA. This preview does not move the main playhead or commit partial masks. Cancel discards the provisional preview; previously completed project masks stay unchanged.
@@ -292,11 +292,32 @@ File > Export preview video, or the header button, saves an MP4/H.264 without au
 It renders the current Source video, image sequence or Solved frames over In/Out
 (full clip if unset), at source/sequence/tracking FPS, independent of playback speed.
 Variable-rate video is sampled onto a constant-FPS output timeline.
-The output captures the preview canvas at its current screen/Retina size, including
-zoom/pan, letterboxing, loupe, visible overlays, opacity and shading. Hide overlays
-also applies. This is a review video, not a full-resolution source-media export.
+The output renders the entire image at native source resolution (or the stored
+solved-image resolution in Solved frames). Preview quality, window/Retina size,
+zoom, pan and loupe do not reduce resolution or crop the export. Visible overlays,
+opacity, shading and Hide overlays still apply. Source frames use lossless PNG
+intermediates; MP4 uses H.264 CRF 16. Odd pixel dimensions receive at most one
+padding pixel for H.264 compatibility. Export cannot recover detail already lost
+when solved images were extracted at a smaller resolution.
 Unregistered solved frames show the same missing-image message as the preview.
 Export does not skip frames when rendering is slow. Progress and Cancel are available;
 the previous paused preview is restored afterwards. Frames are temporarily stored
 on disk, so long exports require free space. Existing output is replaced only after
 successful encoding. Source media, reconstruction and saved project are unchanged.
+
+MASK TRACKING: EVERY FRAME
+AI and basic texture tracking process every consecutive source frame in either
+direction. The per-second sampling setting has been removed. Frame limit = 0
+tracks to the clip boundary; a positive limit bounds the number of following
+frames, without skipping any. Video uses indexed source timestamps, including
+variable frame rates. Drawing still works before indexing completes; propagation
+waits for the index instead of guessing FPS. Basic tracking may stop on loss of
+confidence, the next existing key or the mask active-range boundary.
+
+SNAP OBJECT TO FLOOR
+Select a Cube or Cone in Scene & objects or the 3D viewport, then click
+Snap to floor in Scene & objects. The lowest mesh point moves vertically in
+world Z onto the current Floor grid Z height. Rotation, scale and world X/Y
+stay unchanged, including when Whole scene is rotated or scaled. An upright
+cone rests on its downward tip; a cube rests on its bottom. Locked objects and
+Whole scene cannot be snapped. Undo/Redo restores the operation in one step.

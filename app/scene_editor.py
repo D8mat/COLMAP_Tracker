@@ -3,7 +3,7 @@ import numpy as np
 from pathlib import Path
 from PySide6.QtCore import Qt,QTimer
 from PySide6.QtWidgets import QWidget,QVBoxLayout,QFormLayout,QHBoxLayout,QLabel,QComboBox,QDoubleSpinBox,QPushButton,QFileDialog,QMessageBox,QTreeWidget,QTreeWidgetItem,QAbstractItemView,QInputDialog,QHeaderView
-from scene_geometry import identity_transform,transform_matrix
+from scene_geometry import identity_transform,transform_matrix,floor_snap_position
 from scene_icons import scene_icon
 
 
@@ -28,6 +28,7 @@ class SceneEditor(QWidget):
                 spin.valueChanged.connect(lambda value,k=key,n=i:self.set_value(k,n,value));self.fields[key,i]=spin;form.addRow(label+' '+axis,spin)
         spin=QDoubleSpinBox();spin.setDecimals(4);spin.setRange(.0001,1e6);spin.setSingleStep(.1);spin.setKeyboardTracking(False)
         spin.valueChanged.connect(lambda value:self.set_value('scale',None,value));self.fields['scale',None]=spin;form.addRow('Scale',spin);layout.addLayout(form)
+        self.snap_floor=QPushButton('Snap to floor');self.snap_floor.setToolTip('Move the lowest point of the selected object to floor Z. Keep rotation, scale and world X/Y.');self.snap_floor.clicked.connect(self.snap_to_floor);layout.addWidget(self.snap_floor)
         self.button('Reset transform',self.reset,layout);self.button('Remove selected object',self.remove,layout)
         row=QHBoxLayout();self.button('+ Cube',lambda:view.add_primitive('Cube'),row);self.button('+ Cone ↓',lambda:view.add_primitive('Cone'),row);layout.addLayout(row)
         layout.addWidget(QLabel('Cone origin = downward tip.\nE: Move · R: Rotate · T: Uniform scale.\nDrag an arrow, ring or scale square. Esc cancels.'))
@@ -73,6 +74,7 @@ class SceneEditor(QWidget):
         self.tree.setCurrentItem(self.rows.get(self.view.selected,self.rows[-1]));self.tree.blockSignals(False)
     def refresh_fields(self):
         item=self.view.active_transform()
+        self.snap_floor.setEnabled(0<=self.view.selected<len(self.view.objects) and not item.get('locked',False))
         for (key,index),spin in self.fields.items():
             spin.blockSignals(True);spin.setValue(item[key] if index is None else item[key][index]);spin.setEnabled(not item.get('locked',False));spin.blockSignals(False)
     def set_value(self,key,index,value):
@@ -81,6 +83,15 @@ class SceneEditor(QWidget):
         if index is None:item[key]=value
         else:item[key][index]=value
         self.view.update();self.view.edited.emit()
+    def snap_to_floor(self):
+        view=self.view
+        if view.drag or not 0<=view.selected<len(view.objects):return
+        item=view.active_transform()
+        if item.get('locked',False):return
+        position=floor_snap_position(item,view.scene_transform,view.floor_height)
+        if np.allclose(position,item['position'],rtol=0,atol=1e-10):return
+        item['position']=position;view.handles=[];view.update();view.edited.emit()
+
     def reset(self):
         if self.view.active_transform().get('locked',False):return
         self.view.active_transform().update(identity_transform());self.view.update();self.view.edited.emit()

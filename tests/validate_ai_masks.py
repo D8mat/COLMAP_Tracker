@@ -42,7 +42,7 @@ def run():
         QTest.mouseClick(w.video_widget,Qt.LeftButton,Qt.ShiftModifier,pos=at(.78,.5));until(lambda:p.worker is None)
         assert len(p.ai_points)==2 and p.ai_points[-1][2]==0 and len(p.masks)==1,p.status.text()
         assert p.steps.value()==0
-        p.rate.setValue(10);p.track(1)
+        p.track(1)
         assert p.ai_live.running and p.ai_live.last is None
         live=[];p.worker.preview_ready.connect(lambda snapshot:live.append(snapshot))
         until(lambda:p.ai_live.last is not None and p.ai_live.last['completed']>=3)

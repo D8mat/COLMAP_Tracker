@@ -23,7 +23,7 @@ class PreviewExport(QObject):
             w.status.setText('Finish the current operation or mask drawing before exporting.');return
         canvas=w.active_image();pix=canvas.pixmap()
         if pix is None or pix.isNull():w.status.setText('Open a source or solved preview before exporting.');return
-        path,_=QFileDialog.getSaveFileName(w,'Export preview video (current view, In/Out, no audio)','preview.mp4','MP4 video (*.mp4)')
+        path,_=QFileDialog.getSaveFileName(w,'Export preview video (full image resolution, In/Out, no audio)','preview.mp4','MP4 video (*.mp4)')
         if path:self.start(path)
 
     def start(self,path):
@@ -61,10 +61,9 @@ class PreviewExport(QObject):
                 self.start_time=stamps[self.lo-1] if stamps else 0.
                 end=stamps[self.hi] if stamps and self.hi<len(stamps) else w.player.duration()/1000.
                 if end<=self.start_time:raise ValueError('Video duration is not available yet.')
-                size=self.canvas.decode_size();limit=max(2,size.width(),size.height())
                 args=['-ss',str(self.start_time),'-i',w.video.text(),'-t',str(end-self.start_time),'-an',
-                      '-vf',f'fps={self.fps:.10g},scale={limit}:{limit}:force_original_aspect_ratio=decrease',
-                      '-q:v','2',str(self.folder/'source_%08d.jpg')]
+                      '-vf',f'fps={self.fps:.10g}',
+                      str(self.folder/'source_%08d.png')]
                 self.run_process(args,self.prepared)
         except Exception as exc:self.finish(False,str(exc))
 
@@ -84,7 +83,7 @@ class PreviewExport(QObject):
         if code:self.finish(False,self.log[-1500:]);return
         if self.running:callback()
     def prepared(self):
-        self.files=sorted(self.folder.glob('source_*.jpg'));self.frames=list(range(len(self.files)))
+        self.files=sorted(self.folder.glob('source_*.png'));self.frames=list(range(len(self.files)))
         if not self.files:self.finish(False,'No video frames decoded.');return
         self.timer.start(0)
 
@@ -92,7 +91,7 @@ class PreviewExport(QObject):
         if not self.running:return
         try:
             if self.index==len(self.frames):self.encode();return
-            w=self.w;frame=self.frames[self.index];size=self.canvas.decode_size()
+            w=self.w;frame=self.frames[self.index];size=self.saved['native']
             if not self.source:
                 path=w.frame_cache.paths.get(frame)
                 image=FrameCache.decode(path,(size.width(),size.height())) if path else None
@@ -112,7 +111,7 @@ class PreviewExport(QObject):
                 solved=1+round(timestamp*w.model_fps)
                 pose=w.pose_by_frame.get(solved) if w.video.text()==getattr(w,'model_video',None) else None
                 w.viewport.set_pose(pose);self.canvas.camera=w.source_cameras.get(pose['camera']) if pose else None
-            capture=self.canvas.grab().toImage()
+            capture=self.canvas.export_image(image)
             if not self.canvas.hide_overlays and self.canvas.overlay_error:raise ValueError(self.canvas.overlay_error)
             if not capture.save(str(self.folder/f'preview_{self.index:08d}.png')):raise ValueError('Cannot write preview frame.')
             self.index+=1;self.dialog.setValue(round(self.index/len(self.frames)*90))
@@ -124,7 +123,7 @@ class PreviewExport(QObject):
         self.dialog.setLabelText('Encoding MP4…');self.dialog.setValue(92)
         self.run_process(['-framerate',f'{self.fps:.10g}','-start_number','0','-i',str(self.folder/'preview_%08d.png'),
                           '-an','-vf','pad=ceil(iw/2)*2:ceil(ih/2)*2','-c:v','libx264','-preset','veryfast',
-                          '-crf','18','-pix_fmt','yuv420p','-movflags','+faststart',str(self.staged)],self.complete)
+                          '-crf','16','-pix_fmt','yuv420p','-movflags','+faststart',str(self.staged)],self.complete)
     def complete(self):
         try:os.replace(self.staged,self.target)
         except OSError as exc:self.finish(False,str(exc));return
