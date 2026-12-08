@@ -280,3 +280,23 @@ Track forward/backward now defaults to the clip boundary (Steps = 0). AI trackin
 
 AI LIVE PREVIEW
 During AI tracking, Motion masks shows the latest completed source frame with a red mask, percent complete, frame count, processing speed and estimated remaining inference time. The estimate appears after three frames. Preparation/model loading has no ETA. This preview does not move the main playhead or commit partial masks. Cancel discards the provisional preview; previously completed project masks stay unchanged.
+
+SOLVED PLAYBACK WITH SLOW STORAGE
+A pending solved-image decode is kept until its frame is displayed. The next
+request follows elapsed playback time and skips overdue frames, instead of
+continually replacing the pending request and discarding completed images.
+Pausing and manual seeks still request the exact selected frame.
+
+PREVIEW VIDEO EXPORT
+File > Export preview video, or the header button, saves an MP4/H.264 without audio.
+It renders the current Source video, image sequence or Solved frames over In/Out
+(full clip if unset), at source/sequence/tracking FPS, independent of playback speed.
+Variable-rate video is sampled onto a constant-FPS output timeline.
+The output captures the preview canvas at its current screen/Retina size, including
+zoom/pan, letterboxing, loupe, visible overlays, opacity and shading. Hide overlays
+also applies. This is a review video, not a full-resolution source-media export.
+Unregistered solved frames show the same missing-image message as the preview.
+Export does not skip frames when rendering is slow. Progress and Cancel are available;
+the previous paused preview is restored afterwards. Frames are temporarily stored
+on disk, so long exports require free space. Existing output is replaced only after
+successful encoding. Source media, reconstruction and saved project are unchanged.

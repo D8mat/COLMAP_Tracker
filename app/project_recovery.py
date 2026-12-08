@@ -46,6 +46,7 @@ class Recovery(QObject):
 
     def autosave(self):
         p=self.project;w=p.w
+        if w.preview_export.running:return
         if p.restoring or w.loader is not None or w.viewport.drag or w.camera_editor.dragging or w.job or w.mesh_panel.running:return
         if p.signature()==p.baseline:return
         try:

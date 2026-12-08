@@ -59,6 +59,7 @@ class SequencePreview(QObject):
         if image is not None:self.present(self.requested,image)
 
     def ready(self,generation,frame):
+        if self.w.preview_export.running:return
         if self.active and generation==self.cache.generation and frame==self.requested:
             image=self.cache.get(frame)
             if image is not None:self.present(frame,image)

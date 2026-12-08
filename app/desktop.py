@@ -30,6 +30,7 @@ from scene_editor import SceneEditor
 from camera_editor import CameraEditor
 from mesh_panel import MeshPanel
 from project_manager import ProjectManager
+from preview_export import PreviewExport
 from floor_alignment import make_panel
 from preview_cache import FrameCache
 from playback_diagnostics import timed,PlaybackDiagnostics
@@ -76,6 +77,7 @@ class Window(QMainWindow):
         self.sample_button=self.button('Prepared scene',self.sample,header)
         self.import_button=self.button('Import TXT model',self.choose_model,header)
         self.export_button=self.button('Export .blend',self.export_blend,header); self.export_button.setEnabled(False)
+        self.button('Export preview video…',lambda:self.preview_export.choose(),header)
         self.button('Scene & objects',self.show_editor,header)
         layout.addLayout(header)
         split=QSplitter(); layout.addWidget(split,1)
@@ -184,6 +186,7 @@ class Window(QMainWindow):
         work_layout.insertWidget(2,self.transport.bar)
         self.timer=QTimer(self); self.timer.timeout.connect(self.tick); self.timer.start(30)
         self.mask_panel=MaskPanel(self)
+        self.preview_export=PreviewExport(self)
         self.project=ProjectManager(self)
         self.menuBar().removeAction(self.mask_panel.menu.menuAction());self.menuBar().addMenu(self.mask_panel.menu)
         self.history=EditHistory(self)
@@ -305,12 +308,14 @@ class Window(QMainWindow):
         else:self.seek(self.frame)
         self.refresh_overlay()
     def source_frame(self,frame):
+        if self.preview_export.running:return
         if not self.source_mode or self.sequence.active or not frame.isValid():return
         self._pending_video_frame=QVideoFrame(frame)
         if not self._source_scheduled:
             self._source_scheduled=True;QTimer.singleShot(0,self.present_source_frame)
     @timed('Video convert')
     def present_source_frame(self):
+        if self.preview_export.running:self._source_scheduled=False;self._pending_video_frame=None;return
         self._source_scheduled=False;frame=self._pending_video_frame;self._pending_video_frame=None
         if not self.source_mode or self.sequence.active or frame is None:return
         image=frame.toImage()
@@ -489,7 +494,11 @@ class Window(QMainWindow):
             if self.transport.loop.isChecked():
                 self.play_frame=lo;self.play_origin=time.perf_counter();self.request_solved(lo);self.schedule_solved();return
             self.pause();self.seek(hi);return
-        if target!=self.frame:self.request_solved(target)
+        # A decode can take longer than one playback tick. Keep its request alive
+        # until it presents; replacing it each tick discards every completed image.
+        # The next request still follows the wall clock, skipping overdue frames.
+        if self._requested_frame in (None,self.frame) and target!=self.frame:
+            self.request_solved(target)
         self.schedule_solved()
     def pause(self):
         if hasattr(self,'sequence'):self.sequence.stop()
@@ -578,6 +587,8 @@ class Window(QMainWindow):
             self.export_button.setEnabled(False); self.status.setText('Exporting Blender project…')
         except Exception as exc:self.export_log.close(); self.status.setText(str(exc))
     def closeEvent(self,event):
+        if self.preview_export.running:
+            self.preview_export.cancel();event.ignore();return
         if self.mask_panel.worker:
             self.mask_panel.stop();self.status.setText('Cancelling mask tracking; close again when finished.');event.ignore();return
         self.camera_editor.cancel_drag()
