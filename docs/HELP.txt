@@ -321,3 +321,15 @@ world Z onto the current Floor grid Z height. Rotation, scale and world X/Y
 stay unchanged, including when Whole scene is rotated or scaled. An upright
 cone rests on its downward tip; a cube rests on its bottom. Locked objects and
 Whole scene cannot be snapped. Undo/Redo restores the operation in one step.
+
+COMPACT WORKSPACE
+View > Compact layout starts enabled on screens up to 1512 logical pixels wide
+or 950 high. Files / export groups the header actions; Tracking panel can be
+hidden entirely. Overlay settings folds the three preview settings rows without
+turning their overlays off. The log and diagnostics start hidden in compact mode
+and remain available in View. Start/Stop tracking stay near the top of settings.
+Keyframe graph is a resizable Camera keyframes dock, closed initially. Drag its
+title or double-click it to detach it into a separate window. Camera corrections
+expands its pose-editing controls; compact mode initially shows just the graph.
+The viewport and video retain their space when the graph is detached. Turn off
+Compact layout in View to restore the expanded toolbar and settings.

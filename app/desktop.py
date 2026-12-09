@@ -39,6 +39,7 @@ from mask_timeline import MaskTimeline
 from transport import Transport
 from edit_history import EditHistory
 from ui_theme import STYLE
+from compact_workspace import CompactWorkspace
 from track_data_panel import TrackDataPanel
 from sequence_preview import SequencePreview
 
@@ -100,7 +101,7 @@ class Window(QMainWindow):
         self.output=QLineEdit(str(ROOT/'projects')); form.addWidget(QLabel('Project output')); form.addWidget(self.output)
         self.button('Choose output folder…',self.choose_output,form)
         controls=QHBoxLayout(); self.start=self.button('Start tracking',self.start_job,controls); self.start.setObjectName('primary')
-        self.stop=self.button('Stop',self.cancel_job,controls); self.stop.setEnabled(False); form.addLayout(controls)
+        self.stop=self.button('Stop',self.cancel_job,controls); self.stop.setEnabled(False); form.insertLayout(2,controls)
         self.generate_mesh_button=self.button('Generate 3D mesh',self.generate_mesh,form)
         self.generate_mesh_button.setToolTip('Use the current reconstruction, or track the selected video and then generate its surface mesh.')
         self.progress=QProgressBar(); self.progress.setRange(0,6); form.addWidget(self.progress)
@@ -162,9 +163,12 @@ class Window(QMainWindow):
         self.time_label=QLabel('—'); self.time_label.setMinimumWidth(160); timeline.addWidget(self.time_label); work_layout.addLayout(timeline)
         mode=QHBoxLayout(); self.button('Source',self.preview_source,mode); self.button('Solved frames',self.preview_solved,mode)
         self.import_rate=QDoubleSpinBox(); self.import_rate.setDecimals(5); self.import_rate.setRange(.1,240); self.import_rate.setValue(30000/1001); mode.addWidget(QLabel('Import FPS')); mode.addWidget(self.import_rate); mode.addStretch(); work_layout.addLayout(mode)
-        self.graph_toggle=QCheckBox('Keyframe graph');self.graph_toggle.setChecked(True);mode.addWidget(self.graph_toggle)
-        self.camera_editor=CameraEditor();work_layout.addWidget(self.camera_editor)
-        self.graph_toggle.toggled.connect(self.camera_editor.setVisible);self.camera_editor.selected.connect(self.select_camera_frame);self.camera_editor.changed.connect(self.camera_corrected)
+        self.graph_toggle=QCheckBox('Keyframe graph');self.graph_toggle.setChecked(False);mode.addWidget(self.graph_toggle)
+        self.camera_editor=CameraEditor()
+        self.graph_dock=QDockWidget('Camera keyframes',self)
+        graph_scroll=QScrollArea();graph_scroll.setWidgetResizable(True);graph_scroll.setWidget(self.camera_editor)
+        self.graph_dock.setWidget(graph_scroll);self.addDockWidget(Qt.BottomDockWidgetArea,self.graph_dock);self.graph_dock.hide()
+        self.graph_toggle.toggled.connect(self.show_camera_graph);self.graph_dock.visibilityChanged.connect(self.graph_toggle.setChecked);self.camera_editor.selected.connect(self.select_camera_frame);self.camera_editor.changed.connect(self.camera_corrected)
         self.camera_editor.edit_started.connect(self.pause)
         self.mesh_panel=MeshPanel(self);self.mesh_dock=QDockWidget('Mesh & shading',self);mesh_scroll=QScrollArea();mesh_scroll.setWidgetResizable(True);mesh_scroll.setWidget(self.mesh_panel);self.mesh_dock.setWidget(mesh_scroll);self.addDockWidget(Qt.RightDockWidgetArea,self.mesh_dock);self.mesh_dock.hide()
         self.editor.mesh_visibility_changed.connect(self.mesh_panel.show_mesh.setChecked)
@@ -195,7 +199,12 @@ class Window(QMainWindow):
         self.playback_diagnostics=PlaybackDiagnostics(self)
         help_menu=self.menuBar().addMenu('&Help');help_menu.addAction('Keyboard & mouse controls',self.show_shortcuts)
         self.setStyleSheet(STYLE)
+        self.workspace=CompactWorkspace(self,header,brand,scroll,panel,split,views,image_layout,[overlay_row,error_row,floor_row],note)
         QApplication.instance().installEventFilter(self)
+
+    def show_camera_graph(self,on):
+        self.graph_dock.setVisible(on)
+        if on and not self.graph_dock.isFloating():self.resizeDocks([self.graph_dock],[210],Qt.Vertical)
 
     def eventFilter(self,receiver,event):
         if hasattr(self,'mask_panel') and self.mask_panel.drawing and self.mask_panel.tool.currentIndex()==1 and event.type() in (QEvent.ShortcutOverride,QEvent.KeyPress,QEvent.KeyRelease):

@@ -201,7 +201,9 @@ class CameraEditor(QWidget):
         actions.addStretch()
         self.button('Save corrections…', self.save, actions)
         self.button('Load corrections…', self.load, actions)
-        controls.addLayout(actions); layout.addWidget(self.controls)
+        controls.addLayout(actions)
+        self.corrections_toggle=QCheckBox('Camera corrections');self.corrections_toggle.setChecked(True)
+        self.corrections_toggle.toggled.connect(self.controls.setVisible);layout.addWidget(self.corrections_toggle);layout.addWidget(self.controls)
         self.controls.setEnabled(False)
 
     def eventFilter(self, obj, event):
