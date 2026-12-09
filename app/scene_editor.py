@@ -1,13 +1,14 @@
 import json,math,copy
 import numpy as np
 from pathlib import Path
-from PySide6.QtCore import Qt,QTimer
+from PySide6.QtCore import Qt,QTimer,Signal
 from PySide6.QtWidgets import QWidget,QVBoxLayout,QFormLayout,QHBoxLayout,QLabel,QComboBox,QDoubleSpinBox,QPushButton,QFileDialog,QMessageBox,QTreeWidget,QTreeWidgetItem,QAbstractItemView,QInputDialog,QHeaderView
 from scene_geometry import identity_transform,transform_matrix,floor_snap_position
 from scene_icons import scene_icon
 
 
 class SceneEditor(QWidget):
+    mesh_visibility_changed=Signal(bool)
     def __init__(self,view):
         super().__init__();self.view=view
         layout=QVBoxLayout(self);layout.addWidget(QLabel('SCENE OBJECTS'))
@@ -44,6 +45,13 @@ class SceneEditor(QWidget):
     def select_item(self,item,previous):
         if item is not None:self.select(int(item.data(0,Qt.UserRole))+1)
     def item_changed(self,item,column):
+        if item.data(0,Qt.UserRole+1)=='mesh':
+            if column==1:
+                self._tree_edit=True
+                try:self.mesh_visibility_changed.emit(item.checkState(1)==Qt.Checked)
+                finally:self._tree_edit=False
+                QTimer.singleShot(0,self.refresh)
+            return
         index=item.data(0,Qt.UserRole)
         if index is None or index<0:return
         obj=self.view.objects[index]
@@ -55,7 +63,7 @@ class SceneEditor(QWidget):
     def refresh(self):
         if getattr(self,'_tree_edit',False):QTimer.singleShot(0,self.refresh);return
         self.target.blockSignals(True);self.target.clear();self.target.addItems(['Whole scene']+[o['name'] for o in self.view.objects]);self.target.setCurrentIndex(self.view.selected+1);self.target.blockSignals(False);self.refresh_fields()
-        key=([(o['name'],o['kind'],o.get('visible',True),o.get('locked',False)) for o in self.view.objects],len(self.view.points),len(self.view.path),id(self.view.mesh))
+        key=([(o['name'],o['kind'],o.get('visible',True),o.get('locked',False)) for o in self.view.objects],len(self.view.points),len(self.view.path),id(self.view.mesh),self.view.show_mesh)
         self.tree.blockSignals(True)
         if key!=self.tree_key:
             scroll=self.tree.verticalScrollBar().value();self.tree.clear();self.tree_key=key
@@ -65,6 +73,10 @@ class SceneEditor(QWidget):
                 if exists:
                     node=QTreeWidgetItem([label]);node.setData(0,Qt.UserRole,-1);node.setToolTip(0,'Moves with Whole scene');root.addChild(node)
                     node.setIcon(0,scene_icon(label))
+                    if label=='Surface mesh':
+                        node.setData(0,Qt.UserRole+1,'mesh');node.setFlags(node.flags()|Qt.ItemIsUserCheckable)
+                        node.setCheckState(1,Qt.Checked if self.view.show_mesh else Qt.Unchecked)
+                        node.setToolTip(1,'Show/hide generated mesh in the 3D viewport')
             for index,obj in enumerate(self.view.objects):
                 node=QTreeWidgetItem([obj['name']]);node.setData(0,Qt.UserRole,index);node.setToolTip(0,obj['kind']);node.setFlags(node.flags()|Qt.ItemIsUserCheckable)
                 node.setIcon(0,scene_icon(obj['kind']))

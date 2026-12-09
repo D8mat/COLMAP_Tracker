@@ -45,3 +45,8 @@ Thumbs.db
 
 /.venv-ai/
 /models/
+
+# Local Windows COLMAP / GLOMAP runtime
+/tools/colmap-glomap/
+
+/tools/ffmpeg/

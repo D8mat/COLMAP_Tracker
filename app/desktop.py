@@ -167,6 +167,8 @@ class Window(QMainWindow):
         self.graph_toggle.toggled.connect(self.camera_editor.setVisible);self.camera_editor.selected.connect(self.select_camera_frame);self.camera_editor.changed.connect(self.camera_corrected)
         self.camera_editor.edit_started.connect(self.pause)
         self.mesh_panel=MeshPanel(self);self.mesh_dock=QDockWidget('Mesh & shading',self);mesh_scroll=QScrollArea();mesh_scroll.setWidgetResizable(True);mesh_scroll.setWidget(self.mesh_panel);self.mesh_dock.setWidget(mesh_scroll);self.addDockWidget(Qt.RightDockWidgetArea,self.mesh_dock);self.mesh_dock.hide()
+        self.editor.mesh_visibility_changed.connect(self.mesh_panel.show_mesh.setChecked)
+        self.mesh_panel.show_mesh.toggled.connect(self.editor.refresh)
         self.floor_panel=make_panel(self);self.floor_dock=QDockWidget('Floor alignment',self);self.floor_dock.setWidget(self.floor_panel);self.addDockWidget(Qt.RightDockWidgetArea,self.floor_dock);self.floor_dock.hide()
         self.tabifyDockWidget(self.editor_dock,self.mesh_dock);self.tabifyDockWidget(self.mesh_dock,self.floor_dock)
         self.editor_dock.hide();self.mesh_dock.hide();self.floor_dock.hide()
