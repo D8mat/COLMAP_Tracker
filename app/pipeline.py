@@ -1,3 +1,4 @@
+import sys
 """External processes only; Blender's timer polls these without blocking its UI."""
 import json
 import os
@@ -22,6 +23,12 @@ def load_config(root=ROOT):
         elif key in ('colmap','glomap','ffmpeg','blender','python'):
             config[key]=shutil.which(str(path)) or str(path)
         else:config[key]=str((root/path).resolve())
+    from tool_paths import windows_tool,mac_blender
+    if sys.platform=='win32':
+        for key in ('colmap','glomap','ffmpeg'):
+            config[key]=windows_tool(root,key,config.get(key,''))
+    elif sys.platform=='darwin':
+        config['blender']=mac_blender(config.get('blender',''))
     return config
 
 
