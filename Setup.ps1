@@ -21,4 +21,6 @@ $trackerConfigPath = Join-Path $trackerRoot 'config.json'
 if (-not (Test-Path -LiteralPath $trackerConfigPath)) {
     Copy-Item -LiteralPath (Join-Path $trackerRoot 'config.example.json') -Destination $trackerConfigPath
 }
-Write-Host 'Ready. Set executable paths in config.json, then run Start_Tracker.cmd.'
+& $trackerPython (Join-Path $trackerRoot 'app/tool_paths.py')
+if ($LASTEXITCODE -ne 0) { throw 'COLMAP setup failed. Extract the Windows package into tools/colmap or set colmap in config.json.' }
+Write-Host 'Ready. Run Start_Tracker.cmd.'

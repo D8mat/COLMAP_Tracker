@@ -86,7 +86,14 @@ class AIMaskWorker(QThread):
                 request=dict(frames=frames,times=times,coverage=[min(self.start_time,self.end_time),max(self.start_time,self.end_time)],points=self.points,seed_mask=self.seed_mask,output=str(output),device=self.device)
                 file=folder/'request.json';file.write_text(json.dumps(request),encoding='utf-8')
                 self.progress.emit('Loading SAM 2.1 Tiny…')
-                self.process([str(ai_python()),str(ROOT/'app/ai_inference.py'),str(file)],output/'inference.log',output/'progress.json')
+                command=[str(ai_python()),str(ROOT/'app/ai_inference.py'),str(file)]
+                try:self.process(command,output/'inference.log',output/'progress.json')
+                except ValueError:
+                    if sys.platform!='darwin' or self.device!='auto' or self.isInterruptionRequested():raise
+                    self.progress.emit('AI Auto failed. Retrying on CPU...')
+                    request['device']='cpu';file.write_text(json.dumps(request),encoding='utf-8')
+                    (output/'progress.json').unlink(missing_ok=True);self.last_preview=0
+                    self.process(command,output/'cpu-retry.log',output/'progress.json')
                 if self.isInterruptionRequested():raise InterruptedError('AI cancelled')
                 result=json.loads((output/'result.json').read_text(encoding='utf-8'))
             self.result.emit(result,'AI masks ready')

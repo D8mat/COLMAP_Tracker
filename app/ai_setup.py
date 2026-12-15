@@ -6,7 +6,7 @@ SHA256='7402e0d864fa82708a20fbd15bc84245c2f26dff0eb43a4b5b93452deb34be69'
 REV='2b90b9f5ceec907a1c18123530e92e794ad901a4'
 def main():
     if not (3,10)<=sys.version_info[:2]<=(3,12):raise SystemExit('Use Python 3.10, 3.11 or 3.12 for AI setup.')
-    env=ROOT/'.venv-ai';venv.EnvBuilder(with_pip=True).create(env)
+    env=ROOT/'.venv-ai';venv.EnvBuilder(with_pip=True,symlinks=sys.platform=='darwin').create(env)
     python=env/('Scripts/python.exe' if os.name=='nt' else 'bin/python')
     def pip(*args):subprocess.run([str(python),'-m','pip',*args],check=True)
     pip('install','--upgrade','pip','setuptools','wheel')

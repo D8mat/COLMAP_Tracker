@@ -60,8 +60,17 @@ def infer(request):
     return result
 if __name__=='__main__':
     if sys.argv[1]=='--check':
-        import torch,sam2
-        print('SAM 2 ready; device:',device_for(torch,'auto'))
+        from PIL import Image,ImageDraw
+        with tempfile.TemporaryDirectory() as temp:
+            folder=Path(temp);frames=[]
+            for i in range(2):
+                image=Image.new('RGB',(192,128),'white')
+                ImageDraw.Draw(image).ellipse((60+i,30,130+i,100),fill='red')
+                path=folder/f'{i}.jpg';image.save(path);frames.append(str(path))
+            request=dict(frames=frames,times=[0.,.04],output=temp,points=[[.5,.5,1]],device='cpu')
+            result=infer(request)
+            if len(result['keys'])!=2:raise RuntimeError('SAM 2 tracking check failed')
+            print('SAM 2 ready: CPU segmentation and tracking passed.')
     else:
         try:infer(json.loads(Path(sys.argv[1]).read_text(encoding='utf-8')))
         except Exception:

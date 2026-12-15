@@ -94,3 +94,5 @@ completed work upwards while the source timestamp moves backwards.
 Completion keeps the last preview at 100%. Cancel/error clears the provisional
 preview and keeps previously completed project masks. Starting a new job clears
 old progress; opening/new projects and Undo/Redo clear the temporary preview.
+
+On macOS, Auto retries failed inference in a fresh CPU process. The first log stays in inference.log and the retry writes cpu-retry.log. Setup verifies two-frame CPU tracking. Use CPU directly to bypass MPS.

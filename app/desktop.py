@@ -91,7 +91,7 @@ class Window(QMainWindow):
         self.size=QSpinBox(); self.size.setRange(640,8192); self.size.setSingleStep(160); self.size.setValue(1920); fields.addRow('Max image size',self.size)
         self.seconds=QDoubleSpinBox(); self.seconds.setRange(0,99999); self.seconds.setSuffix(' s'); fields.addRow('First seconds¹',self.seconds)
         self.overlap=QSpinBox(); self.overlap.setRange(2,100); self.overlap.setValue(10); fields.addRow('Neighbour frames',self.overlap)
-        self.gpu=QCheckBox('Use GPU'); self.gpu.setChecked(sys.platform!='darwin'); fields.addRow(self.gpu)
+        self.gpu=QCheckBox('Use GPU'); self.gpu.setChecked(sys.platform!='darwin' and not Path(CONFIG['colmap']).is_relative_to(ROOT/'tools/colmap')); fields.addRow(self.gpu)
         self.mask=QLineEdit(); self.mask.setPlaceholderText('Optional static mask'); fields.addRow('Mask',self.mask)
         self.button('Choose mask…',self.choose_mask,fields)
         self.draw_mask_button=self.button('Draw / track mask…',self.open_motion_mask,fields)
@@ -590,6 +590,19 @@ class Window(QMainWindow):
         if not path:return
         self.start_export(path)
     def start_export(self,path):
+        if sys.platform=='darwin':
+            from tool_paths import blender_binary,mac_blender
+            binary=blender_binary(mac_blender(CONFIG.get('blender','')))
+            if not binary:
+                selected,_=QFileDialog.getOpenFileName(self,'Locate Blender.app for .blend export','/Applications')
+                binary=blender_binary(selected)
+                if not binary:
+                    self.status.setText('Select an installed Blender.app to export .blend.');return
+                config_path=ROOT/'config.macos.json'
+                data=json.loads(config_path.read_text(encoding='utf-8-sig')) if config_path.exists() else {}
+                data['blender']=binary
+                config_path.write_text(json.dumps(data,indent=2),encoding='utf-8')
+            CONFIG['blender']=binary
         if not path.lower().endswith('.blend'):path+='.blend'
         request=ROOT/('export_request_'+uuid.uuid4().hex[:10]+'.json'); request.write_text(json.dumps(dict(model=str(self.model_folder),images=str(self.images) if self.images else '',fps=self.model_fps,output=path,layout=self.editor.snapshot(),camera_corrections=self.camera_editor.track.document() if self.camera_editor.track else None,mesh=self.viewport.mesh_path,mesh_smooth=self.viewport.smooth_mesh)),encoding='utf-8')
         try:
