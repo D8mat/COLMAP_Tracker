@@ -54,7 +54,7 @@ def load_cloud(mesh):
         DRAW = bpy.types.SpaceView3D.draw_handler_add(draw_cloud, (), 'WINDOW', 'POST_VIEW')
 
 
-def import_model(folder, images, fps, camera_corrections=None):
+def import_model(folder, images, fps, camera_corrections=None, fbx=None):
     cameras, poses, points = read_model(folder,with_tracks=False)
     if not poses:
         raise ValueError('This model has no registered cameras.')
@@ -70,6 +70,11 @@ def import_model(folder, images, fps, camera_corrections=None):
     scene.collection.children.link(collection)
     # Keep native geometry in the .blend, even without this viewer's GPU handler.
     selected = points[::max(1, math.ceil(len(points) / 150000))]
+    if fbx:
+        limit=fbx['limit']
+        selected=[] if fbx['mode']=='none' else points
+        if limit and len(selected)>limit:
+            selected=[selected[i*len(selected)//limit] for i in range(limit)]
     mesh = bpy.data.meshes.new('Reconstructed points')
     mesh.from_pydata([WORLD_FROM_COLMAP @ Vector(p[0]) for p in selected], [], [])
     cloud = bpy.data.objects.new('Sparse point cloud', mesh)

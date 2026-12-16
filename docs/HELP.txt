@@ -333,3 +333,14 @@ title or double-click it to detach it into a separate window. Camera corrections
 expands its pose-editing controls; compact mode initially shows just the graph.
 The viewport and video retain their space when the graph is detached. Turn off
 Compact layout in View to restore the expanded toolbar and settings.
+
+FBX CAMERA EXPORT
+File > Export camera FBX uses the configured Blender executable in background.
+Exports the complete solved range, camera corrections and Whole scene transform
+with Z up. Missing poses are interpolated. The first solved camera defines the
+lens. Match the destination project's FPS to the solve. For Blender import use
+Animation Offset 0 to keep original frame numbers.
+Choose Camera only, colored tetrahedral markers or loose vertices. Maximum points
+defaults to 10,000 (0 = all). Marker size is the local bounding-box width.
+Loose vertices may lose colors or be skipped by other importers. Use markers
+for visibility and vertex colors. Media, surface mesh and added objects are omitted.

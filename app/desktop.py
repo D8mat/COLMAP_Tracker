@@ -580,7 +580,7 @@ class Window(QMainWindow):
                 self.cancel_job(); self.status.setText('Tracking error: '+str(exc))
         if self.export_process and self.export_process.poll() is not None:
             code=self.export_process.returncode; self.export_process=None; self.export_log.close(); self.export_button.setEnabled(True)
-            self.status.setText('Blender project exported.' if code==0 else 'Export failed. See export.log.')
+            self.status.setText(self.export_kind+' exported.' if code==0 else 'Export failed. See export.log.')
     def open_folder(self):
         folder=self.job.folder if self.job else getattr(self,'last_job_folder',self.model_folder)
         if folder and Path(folder).is_dir():QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
@@ -589,7 +589,30 @@ class Window(QMainWindow):
         path,_=QFileDialog.getSaveFileName(self,'Export Blender project',str(ROOT/'tracked_camera.blend'),'Blender (*.blend)')
         if not path:return
         self.start_export(path)
-    def start_export(self,path):
+    def export_fbx(self):
+        if not self.model_folder or not self.poses:
+            self.status.setText('Load a reconstruction before exporting FBX.');return
+        if not self.project.available():return
+        from PySide6.QtWidgets import QDialog,QDialogButtonBox
+        dialog=QDialog(self);dialog.setWindowTitle('Export tracked camera - FBX')
+        form=QFormLayout(dialog)
+        mode=QComboBox();mode.addItems(['Camera only','Camera + colored markers','Camera + loose vertices'])
+        form.addRow('FBX contents',mode)
+        limit=QSpinBox();limit.setRange(0,10000000);limit.setValue(10000);limit.setSpecialValueText('All points')
+        form.addRow('Maximum points',limit)
+        radius=QDoubleSpinBox();radius.setDecimals(6);radius.setRange(.000001,10000);radius.setValue(.01)
+        form.addRow('Marker size (scene units)',radius)
+        def update(index):
+            limit.setEnabled(index!=0);radius.setEnabled(index==1)
+        mode.currentIndexChanged.connect(update);update(0)
+        form.addRow(QLabel('Markers use solid geometry. Some importers skip loose vertices.'))
+        buttons=QDialogButtonBox(QDialogButtonBox.Ok|QDialogButtonBox.Cancel)
+        buttons.accepted.connect(dialog.accept);buttons.rejected.connect(dialog.reject);form.addRow(buttons)
+        if not dialog.exec():return
+        path,_=QFileDialog.getSaveFileName(self,'Export tracked camera','tracked_camera.fbx','FBX (*.fbx)')
+        if path:self.start_export(path,dict(mode=['none','markers','vertices'][mode.currentIndex()],limit=limit.value(),size=radius.value()))
+
+    def start_export(self,path,fbx=None):
         if sys.platform=='darwin':
             from tool_paths import blender_binary,mac_blender
             binary=blender_binary(mac_blender(CONFIG.get('blender','')))
@@ -603,12 +626,14 @@ class Window(QMainWindow):
                 data['blender']=binary
                 config_path.write_text(json.dumps(data,indent=2),encoding='utf-8')
             CONFIG['blender']=binary
-        if not path.lower().endswith('.blend'):path+='.blend'
-        request=ROOT/('export_request_'+uuid.uuid4().hex[:10]+'.json'); request.write_text(json.dumps(dict(model=str(self.model_folder),images=str(self.images) if self.images else '',fps=self.model_fps,output=path,layout=self.editor.snapshot(),camera_corrections=self.camera_editor.track.document() if self.camera_editor.track else None,mesh=self.viewport.mesh_path,mesh_smooth=self.viewport.smooth_mesh)),encoding='utf-8')
+        extension='.fbx' if fbx else '.blend'
+        if not path.lower().endswith(extension):path+=extension
+        self.export_kind='FBX' if fbx else 'Blender project'
+        request=ROOT/('export_request_'+uuid.uuid4().hex[:10]+'.json'); request.write_text(json.dumps(dict(fbx=fbx,model=str(self.model_folder),images=str(self.images) if self.images else '',fps=self.model_fps,output=path,layout=self.editor.snapshot(),camera_corrections=self.camera_editor.track.document() if self.camera_editor.track else None,mesh=self.viewport.mesh_path,mesh_smooth=self.viewport.smooth_mesh)),encoding='utf-8')
         try:
             self.export_log=(ROOT/'export.log').open('w',encoding='utf-8')
             self.export_process=subprocess.Popen([CONFIG['blender'],'--background','--factory-startup','--offline-mode','--disable-autoexec','--python-exit-code','1','--python',str(ROOT/'app/export_desktop.py'),'--',str(request)],stdout=self.export_log,stderr=subprocess.STDOUT,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
-            self.export_button.setEnabled(False); self.status.setText('Exporting Blender project…')
+            self.export_button.setEnabled(False); self.status.setText('Exporting '+self.export_kind+'...')
         except Exception as exc:self.export_log.close(); self.status.setText(str(exc))
     def closeEvent(self,event):
         if self.preview_export.running:

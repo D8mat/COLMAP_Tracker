@@ -48,7 +48,7 @@ class ProjectManager(QObject):
         super().__init__(window);self.w=window;self.path=None;self.restoring=False
         self.defaults=self.snapshot();self.baseline=self.signature()
         menu=window.menuBar().addMenu('&File');self.menu=menu;self.actions={}
-        for name,shortcut,callback in [('New project','Ctrl+N',self.new),('Open video…','Ctrl+O',self.open_video),('Open image sequence…','Ctrl+Alt+O',self.open_sequence),('Open project…','Ctrl+Shift+O',self.open),('Save project','Ctrl+S',self.save),('Save project as…','Ctrl+Shift+S',lambda:self.save(force_path=True)),('Export preview video…','',window.preview_export.choose),('Exit','Alt+F4',window.close)]:
+        for name,shortcut,callback in [('New project','Ctrl+N',self.new),('Open video…','Ctrl+O',self.open_video),('Open image sequence…','Ctrl+Alt+O',self.open_sequence),('Open project…','Ctrl+Shift+O',self.open),('Save project','Ctrl+S',self.save),('Save project as…','Ctrl+Shift+S',lambda:self.save(force_path=True)),('Export preview video…','',window.preview_export.choose),('Export camera FBX...','',window.export_fbx),('Exit','Alt+F4',window.close)]:
             if name=='Exit':menu.addSeparator()
             action=QAction(name,window);action.setShortcut(QKeySequence(shortcut));action.triggered.connect(callback);menu.addAction(action);self.actions[name]=action
         self.timer=QTimer(self);self.timer.timeout.connect(self.update_title);self.timer.start(400)
