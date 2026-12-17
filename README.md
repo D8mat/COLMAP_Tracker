@@ -51,6 +51,33 @@ and shiboken6 when reusing an existing compatible Python environment. RGBMoCap i
 `config.json` is local and Git-ignored. Do not put machine-specific paths into
 the shared example. Setup preserves existing configuration.
 
+## Update on Windows with PowerShell
+
+Close ALIEN TRACKER first. Open PowerShell and change the path below if your
+existing Git checkout is elsewhere. Paste the whole block. It updates the
+current branch from its configured upstream without creating a merge commit.
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    Set-Location -LiteralPath 'D:\_install\mocap_AI\COLMAP_Tracker'
+    git pull --ff-only
+    if ($LASTEXITCODE -ne 0) { throw 'Git update failed.' }
+
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Setup.ps1
+    if ($LASTEXITCODE -ne 0) { throw 'Setup failed. Check the messages above.' }
+
+    .\Start_Tracker.cmd
+}
+```
+
+Setup installs the Python dependencies, downloads missing COLMAP, FFmpeg and
+ffprobe, and verifies all three executables before launch. It preserves
+`config.json`. Look for `ffmpeg ready:` and `colmap ready:` with their paths.
+Leave **Use GPU** off for the automatically installed CPU build of COLMAP.
+If a download fails, follow the manual instructions for
+[COLMAP](#download-and-install-colmap) or [FFmpeg](#download-and-install-ffmpeg).
+
 ## Download and install COLMAP
 
 ### Windows automatic installation
