@@ -22,7 +22,7 @@ Blender runs in the background only when exporting a `.blend` file.
 
 - Windows, Python **3.10 or 3.11**, and an OpenGL 3.3-capable graphics driver.
 - COLMAP: this application has been tested with **3.12.3**. CLI option names may
-  differ in other versions. Download from [COLMAP releases](https://github.com/colmap/colmap/releases).
+  differ in other versions. See [Download and install COLMAP](#download-and-install-colmap).
 - FFmpeg for video-frame extraction and EXR decoding.
 - Optional GLOMAP executable for the global solver.
 - Optional Blender **5.2** for `.blend` export (the tested version).
@@ -36,8 +36,8 @@ bundled. GPU reconstruction also requires a compatible COLMAP build and driver.
 2. Install Python 3.10 or 3.11 with the Windows `py.exe` launcher.
 3. Run `Setup.cmd`. It creates `.venv`, installs the pinned dependencies and
    copies `config.example.json` to `config.json` if no configuration exists.
-4. Edit `config.json`: set the paths for `colmap`, `ffmpeg`, and optionally
-   `glomap` and `blender`. An executable on `PATH` can use its executable name.
+4. Setup downloads missing [COLMAP](#download-and-install-colmap) and
+   [FFmpeg](#download-and-install-ffmpeg) tools. GLOMAP and Blender are optional.
 5. Run `Start_Tracker.cmd`.
 
 Paths with spaces are supported. Keep each executable's DLLs and support files
@@ -50,6 +50,71 @@ and shiboken6 when reusing an existing compatible Python environment. RGBMoCap i
 
 `config.json` is local and Git-ignored. Do not put machine-specific paths into
 the shared example. Setup preserves existing configuration.
+
+## Download and install COLMAP
+
+### Windows automatic installation
+
+Run `Setup.cmd` from the project folder on first installation. After a Git
+update, close the tracker and run `Start_Tracker.cmd`. Both scripts check for
+COLMAP. If it is missing, they download the **3.12.3 CPU build**, verify the
+archive checksum and extract it under `tools/colmap`. Keep **Use GPU** off
+for this build. Git only downloads the tracker code.
+
+### Windows manual installation
+
+If the download fails or you see **Executable not found: colmap.exe**:
+
+1. Download [COLMAP 3.12.3 for Windows x64 (CPU, ZIP)](https://github.com/colmap/colmap/releases/download/3.12.3/colmap-x64-windows-nocuda.zip)
+   from the [official release](https://github.com/colmap/colmap/releases/tag/3.12.3).
+2. Extract the **entire ZIP** into `tools/colmap` inside the tracker folder.
+   Keep the DLLs and subfolders together. A typical path is
+   `tools/colmap/bin/colmap.exe`. Nested package folders are supported.
+3. Restart with `Start_Tracker.cmd`. Select **COLMAP** as the solver, turn off
+   **Use GPU** and click **Start tracking**. If prompted, browse to the extracted
+   `colmap.exe`. The tracker saves the selected path in `config.json`.
+
+For an installation elsewhere, you can also edit just the `colmap` entry in
+`config.json`, for example `"colmap": "C:/Applications/COLMAP/bin/colmap.exe"`.
+Use your actual path and keep the other settings.
+
+To verify the installation, open PowerShell in the tracker folder and run
+the following command with the actual executable path. It should print the
+COLMAP version and command list.
+
+```powershell
+& ".\tools\colmap\bin\colmap.exe" -h
+```
+
+### macOS (Apple Silicon)
+
+Run `Setup_macOS.command` to install dependencies. To install only COLMAP
+with Homebrew and verify it, run these commands in Terminal.
+
+```bash
+brew install colmap
+colmap -h
+```
+
+## Download and install FFmpeg
+
+On Windows, run `Setup.cmd` for a new installation or `Start_Tracker.cmd` after
+updating. Both scripts check for **ffmpeg.exe and ffprobe.exe in the same folder**.
+If either is missing, the launcher downloads the Windows x64 Essentials ZIP,
+checks its SHA-256 and installs a complete pair. An incomplete installation is
+preserved in its original folder.
+
+If the download fails:
+
+1. Download [FFmpeg 9.1 Essentials for Windows x64](https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip).
+2. Extract the package into `tools/ffmpeg` in the tracker folder. Keep
+   `bin/ffmpeg.exe` and `bin/ffprobe.exe` together.
+3. Restart via `Start_Tracker.cmd` and reopen the video. If prompted when
+   starting tracking, select `ffmpeg.exe`. The tracker saves the path in
+   `config.json`. You can also set `"ffmpeg": "C:/FFmpeg/bin/ffmpeg.exe"`
+   there using your actual path.
+
+On macOS, use `brew install ffmpeg` or run `Setup_macOS.command`.
 
 ## Workflow
 

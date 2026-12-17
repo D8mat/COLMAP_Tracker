@@ -1,19 +1,24 @@
 from pathlib import Path
 import hashlib,os,shutil,subprocess,tempfile,urllib.request,zipfile
 
+def ffmpeg_pair(path):
+    exe=Path(path)
+    return exe.is_file() and exe.with_name('ffprobe.exe').is_file()
+
 def windows_tool(root,key,value):
     path=Path(value)
     if not path.is_absolute():path=root/path
-    if path.is_file():return str(path.resolve())
+    valid=ffmpeg_pair if key=="ffmpeg" else Path.is_file
+    if valid(path):return str(path.resolve())
     name=key+'.exe'
     for folder in ('tools/colmap-glomap','tools/colmap/bin','tools/colmap','tools/ffmpeg/bin','tools/ffmpeg','colmap/bin','bin'):
         candidate=root/folder/name
-        if candidate.is_file():return str(candidate.resolve())
-    if key in ('colmap','glomap'):
-        for base in (root/'tools',root/'colmap'):
+        if valid(candidate):return str(candidate.resolve())
+    if key in ('colmap','glomap','ffmpeg'):
+        for base in (root/'tools',root/key):
             if base.is_dir():
                 for candidate in sorted(base.rglob(name)):
-                    if candidate.is_file() and not any(part.startswith('.install-') for part in candidate.parts):
+                    if valid(candidate) and not any(part.startswith('.install-') for part in candidate.parts):
                         return str(candidate.resolve())
     return shutil.which(name) or value
 
@@ -50,14 +55,58 @@ def install_colmap(root):
         subprocess.run([str(exe),'-h'],check=True,stdout=subprocess.DEVNULL)
         folder.rename(target)
 
+FFMPEG_URL='https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip'
+FFMPEG_SHA256='b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd'
+
+
+def check_ffmpeg(exe):
+    for tool in (Path(exe),Path(exe).with_name('ffprobe.exe')):
+        subprocess.run([str(tool),'-version'],check=True,timeout=15,stdout=subprocess.DEVNULL,
+                       creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+
+
+def install_ffmpeg(root):
+    target=root/'tools/ffmpeg'
+    target.parent.mkdir(exist_ok=True)
+    if target.exists():
+        target=target.with_name('ffmpeg-9.1-'+os.urandom(4).hex())
+    with tempfile.TemporaryDirectory(dir=target.parent,prefix='.install-') as tmp:
+        archive=Path(tmp)/'ffmpeg.zip'
+        print('Downloading FFmpeg and ffprobe for Windows...',flush=True)
+        digest=hashlib.sha256()
+        with urllib.request.urlopen(FFMPEG_URL,timeout=60) as response, archive.open('wb') as out:
+            for chunk in iter(lambda:response.read(1024*1024),b''):
+                digest.update(chunk)
+                out.write(chunk)
+        if digest.hexdigest()!=FFMPEG_SHA256:
+            raise ValueError('FFmpeg archive checksum mismatch')
+        package=Path(tmp)/'package'
+        with zipfile.ZipFile(archive) as z:
+            z.extractall(package)
+        exe=next(package.rglob('ffmpeg.exe'))
+        check_ffmpeg(exe)
+        exe.parent.parent.rename(target)
+
+
 if __name__=='__main__':
     import sys
     from pipeline import ROOT,load_config
-    config=load_config()
-    if '--startup' in sys.argv and Path(config['colmap']).is_file():
-        sys.exit(0)
-    if not Path(config['colmap']).is_file():install_colmap(ROOT)
-    config=load_config()
-    subprocess.run([config['colmap'],'-h'],check=True,stdout=subprocess.DEVNULL)
-    print('COLMAP ready:',config['colmap'])
-    if not Path(config['ffmpeg']).is_file():print('Install FFmpeg and ffprobe in tools/ffmpeg/bin or add them to PATH.')
+    failed=False
+    for key,valid,install in [('ffmpeg',ffmpeg_pair,install_ffmpeg),
+                              ('colmap',lambda path:Path(path).is_file(),install_colmap)]:
+        try:
+            path=load_config()[key]
+            if not valid(path):
+                install(ROOT)
+                path=load_config()[key]
+            elif '--startup' in sys.argv:
+                continue
+            if key=='ffmpeg':
+                check_ffmpeg(path)
+            else:
+                subprocess.run([path,'-h'],check=True,stdout=subprocess.DEVNULL)
+            print(key,'ready:',path)
+        except Exception as exc:
+            failed=True
+            print(f'{key} setup failed: {exc}',file=sys.stderr)
+    sys.exit(int(failed))

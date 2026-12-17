@@ -569,20 +569,29 @@ class Window(QMainWindow):
                 current=load_config()
                 for key in ('colmap','glomap','ffmpeg'):
                     CONFIG[key]=current[key]
-                if not Path(CONFIG['colmap']).is_file():
-                    binary,_=QFileDialog.getOpenFileName(self,'Locate missing colmap.exe',str(ROOT),'COLMAP (colmap.exe)')
+                from tool_paths import ffmpeg_pair,check_ffmpeg
+                for tool in ('ffmpeg','colmap'):
+                    found=ffmpeg_pair(CONFIG[tool]) if tool=='ffmpeg' else Path(CONFIG[tool]).is_file()
+                    if found:
+                        continue
+                    binary,_=QFileDialog.getOpenFileName(self,f'Locate {tool}.exe',str(ROOT),f'{tool} ({tool}.exe)')
                     if not binary:
-                        self.status.setText('COLMAP missing. Run Setup.cmd or select colmap.exe on Start tracking.')
+                        self.status.setText(f'{tool} missing. Run Setup.cmd or select {tool}.exe on Start tracking.')
                         return False
-                    from colmap_compat import feature_options
-                    feature_options(binary)
+                    if tool=='ffmpeg':
+                        if not ffmpeg_pair(binary):
+                            raise ValueError('Select ffmpeg.exe with ffprobe.exe in the same folder.')
+                        check_ffmpeg(binary)
+                    else:
+                        from colmap_compat import feature_options
+                        feature_options(binary)
                     config_file=ROOT/'config.json'
                     data=json.loads(config_file.read_text(encoding='utf-8-sig')) if config_file.exists() else {}
-                    data['colmap']=binary
+                    data[tool]=binary
                     temp=config_file.with_suffix('.'+uuid.uuid4().hex+'.tmp')
                     temp.write_text(json.dumps(data,indent=2),encoding='utf-8')
                     temp.replace(config_file)
-                    CONFIG['colmap']=binary
+                    CONFIG[tool]=binary
                 if any(part.lower().startswith('colmap-cpu') for part in Path(CONFIG['colmap']).parts):
                     self.gpu.setChecked(False)
             except Exception as exc:

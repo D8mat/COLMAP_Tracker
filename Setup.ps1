@@ -22,5 +22,5 @@ if (-not (Test-Path -LiteralPath $trackerConfigPath)) {
     Copy-Item -LiteralPath (Join-Path $trackerRoot 'config.example.json') -Destination $trackerConfigPath
 }
 & $trackerPython (Join-Path $trackerRoot 'app/tool_paths.py')
-if ($LASTEXITCODE -ne 0) { throw 'COLMAP setup failed. Extract the Windows package into tools/colmap or set colmap in config.json.' }
+if ($LASTEXITCODE -ne 0) { throw 'Tool setup failed. See the error above and the manual installation instructions in README.md.' }
 Write-Host 'Ready. Run Start_Tracker.cmd.'
