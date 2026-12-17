@@ -1,6 +1,6 @@
 # COLMAP Tracker
 
-Experimental Windows desktop application for video and image-sequence camera tracking with COLMAP.
+Experimental desktop application for Windows and Apple Silicon macOS for video and image-sequence camera tracking with COLMAP.
 The application has its own PySide6 interface and embedded OpenGL viewport.
 Blender runs in the background only when exporting a `.blend` file.
 
@@ -18,7 +18,16 @@ Blender runs in the background only when exporting a `.blend` file.
 - COLMAP/GLOMAP pipeline controls, static masks, progress, logs and cancellation.
 - Blender export with camera animation, points, primitives and a shared scene root.
 
-## Requirements
+## Installation and updates
+
+| Platform | First installation | Update an existing checkout |
+| --- | --- | --- |
+| Windows | [Windows setup](#windows) | [PowerShell](#update-on-windows-with-powershell) |
+| macOS (Apple Silicon) | [Mac setup](#macos-apple-silicon) | [Terminal](#update-on-macos-with-terminal) |
+
+## Windows
+
+### Requirements
 
 - Windows, Python **3.10 or 3.11**, and an OpenGL 3.3-capable graphics driver.
 - COLMAP: this application has been tested with **3.12.3**. CLI option names may
@@ -30,7 +39,7 @@ Blender runs in the background only when exporting a `.blend` file.
 Executables, third-party libraries, example videos and reconstructions are not
 bundled. GPU reconstruction also requires a compatible COLMAP build and driver.
 
-## Setup
+### First installation
 
 1. Clone this repository.
 2. Install Python 3.10 or 3.11 with the Windows `py.exe` launcher.
@@ -51,7 +60,7 @@ and shiboken6 when reusing an existing compatible Python environment. RGBMoCap i
 `config.json` is local and Git-ignored. Do not put machine-specific paths into
 the shared example. Setup preserves existing configuration.
 
-## Update on Windows with PowerShell
+### Update on Windows with PowerShell
 
 Close ALIEN TRACKER first. Open PowerShell and change the path below if your
 existing Git checkout is elsewhere. Paste the whole block. It updates the
@@ -78,9 +87,9 @@ Leave **Use GPU** off for the automatically installed CPU build of COLMAP.
 If a download fails, follow the manual instructions for
 [COLMAP](#download-and-install-colmap) or [FFmpeg](#download-and-install-ffmpeg).
 
-## Download and install COLMAP
+### Download and install COLMAP
 
-### Windows automatic installation
+#### Windows automatic installation
 
 Run `Setup.cmd` from the project folder on first installation. After a Git
 update, close the tracker and run `Start_Tracker.cmd`. Both scripts check for
@@ -88,7 +97,7 @@ COLMAP. If it is missing, they download the **3.12.3 CPU build**, verify the
 archive checksum and extract it under `tools/colmap`. Keep **Use GPU** off
 for this build. Git only downloads the tracker code.
 
-### Windows manual installation
+#### Windows manual installation
 
 If the download fails or you see **Executable not found: colmap.exe**:
 
@@ -113,17 +122,7 @@ COLMAP version and command list.
 & ".\tools\colmap\bin\colmap.exe" -h
 ```
 
-### macOS (Apple Silicon)
-
-Run `Setup_macOS.command` to install dependencies. To install only COLMAP
-with Homebrew and verify it, run these commands in Terminal.
-
-```bash
-brew install colmap
-colmap -h
-```
-
-## Download and install FFmpeg
+### Download and install FFmpeg
 
 On Windows, run `Setup.cmd` for a new installation or `Start_Tracker.cmd` after
 updating. Both scripts check for **ffmpeg.exe and ffprobe.exe in the same folder**.
@@ -141,7 +140,51 @@ If the download fails:
    `config.json`. You can also set `"ffmpeg": "C:/FFmpeg/bin/ffmpeg.exe"`
    there using your actual path.
 
-On macOS, use `brew install ffmpeg` or run `Setup_macOS.command`.
+## macOS (Apple Silicon)
+
+Use a native Terminal session without Rosetta. Install [Homebrew](https://brew.sh/)
+first. Both procedures use `Setup_macOS.command` to install Python 3.11,
+COLMAP and FFmpeg (including ffprobe) through Homebrew, then install the
+tracker dependencies in `.venv-macos`. Existing `config.macos.json` settings
+are preserved.
+
+### First installation on macOS
+
+Use this only for a new checkout. If you already have the tracker, use the
+[update instructions](#update-on-macos-with-terminal) below.
+
+```bash
+(
+  set -e
+  git clone --branch macos-apple-silicon https://github.com/D8mat/COLMAP_Tracker.git "$HOME/ALIEN_TRACKER"
+  cd "$HOME/ALIEN_TRACKER"
+  bash Setup_macOS.command
+  bash Start_Tracker_macOS.command
+)
+```
+
+### Update on macOS with Terminal
+
+Close ALIEN TRACKER. Adjust the `cd` path if you cloned elsewhere, then paste
+the entire block into Terminal. It updates the current branch from its
+configured upstream and checks all three tools before starting the tracker.
+
+```bash
+(
+  set -e
+  cd "$HOME/ALIEN_TRACKER"
+  git pull --ff-only
+  bash Setup_macOS.command
+  export PATH="/opt/homebrew/bin:$PATH"
+  colmap -h >/dev/null
+  ffmpeg -version >/dev/null
+  ffprobe -version >/dev/null
+  bash Start_Tracker_macOS.command
+)
+```
+
+To install only the command-line tools, run `brew install colmap ffmpeg`.
+Leave **Use GPU** off for COLMAP on Apple Silicon.
 
 ## Workflow
 
