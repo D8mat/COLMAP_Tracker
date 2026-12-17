@@ -9,6 +9,12 @@ def windows_tool(root,key,value):
     for folder in ('tools/colmap-glomap','tools/colmap/bin','tools/colmap','tools/ffmpeg/bin','tools/ffmpeg','colmap/bin','bin'):
         candidate=root/folder/name
         if candidate.is_file():return str(candidate.resolve())
+    if key in ('colmap','glomap'):
+        for base in (root/'tools',root/'colmap'):
+            if base.is_dir():
+                for candidate in sorted(base.rglob(name)):
+                    if candidate.is_file() and not any(part.startswith('.install-') for part in candidate.parts):
+                        return str(candidate.resolve())
     return shutil.which(name) or value
 
 def blender_binary(path):
@@ -27,9 +33,12 @@ def mac_blender(value):
 
 def install_colmap(root):
     target=root/'tools/colmap'
-    if target.exists():raise RuntimeError(f'Incomplete installation at {target}. Set colmap in config.json or repair this folder.')
+    # Preserve partially extracted packages and any user files.
+    if target.exists():
+        target=root/'tools/colmap-cpu'
+        if target.exists():target=root/('tools/colmap-cpu-'+os.urandom(4).hex())
     target.parent.mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+    with tempfile.TemporaryDirectory(dir=target.parent,prefix='.install-') as tmp:
         archive=Path(tmp)/'colmap.zip'
         print('Downloading COLMAP 3.12.3 for Windows (CPU)...',flush=True)
         urllib.request.urlretrieve('https://github.com/colmap/colmap/releases/download/3.12.3/colmap-x64-windows-nocuda.zip',archive)
@@ -42,8 +51,11 @@ def install_colmap(root):
         folder.rename(target)
 
 if __name__=='__main__':
+    import sys
     from pipeline import ROOT,load_config
     config=load_config()
+    if '--startup' in sys.argv and Path(config['colmap']).is_file():
+        sys.exit(0)
     if not Path(config['colmap']).is_file():install_colmap(ROOT)
     config=load_config()
     subprocess.run([config['colmap'],'-h'],check=True,stdout=subprocess.DEVNULL)

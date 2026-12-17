@@ -35,6 +35,7 @@ from floor_alignment import make_panel
 from preview_cache import FrameCache
 from playback_diagnostics import timed,PlaybackDiagnostics
 from mask_panel import MaskPanel
+from playback_proxy import ProxyPreview
 from mask_timeline import MaskTimeline
 from transport import Transport
 from edit_history import EditHistory
@@ -200,6 +201,7 @@ class Window(QMainWindow):
         help_menu=self.menuBar().addMenu('&Help');help_menu.addAction('Keyboard & mouse controls',self.show_shortcuts)
         self.setStyleSheet(STYLE)
         self.workspace=CompactWorkspace(self,header,brand,scroll,panel,split,views,image_layout,[overlay_row,error_row,floor_row],note)
+        self.proxy=ProxyPreview(self)
         QApplication.instance().installEventFilter(self)
 
     def show_camera_graph(self,on):
@@ -474,6 +476,14 @@ class Window(QMainWindow):
             self.present_solved(value,None);return
         camera=self.cameras.get(self.pose_by_frame[value]['camera'])
         if camera:self.image.set_native_size(QSize(int(camera[1]),int(camera[2])))
+        if self.playing and self.proxy.active():
+            image=self.proxy.cache.request(value,QSize(960,960))
+            if image is None:return
+            if not image.isNull():
+                self.present_solved(value,image)
+                return
+        elif hasattr(self,'proxy') and self.proxy.active():
+            self.proxy.cache.request(value,QSize(960,960))
         image=self.frame_cache.request(value,self.image.decode_size())
         if image is None and immediate:image=self.frame_cache.load_now(value)
         if image is not None:self.present_solved(value,image)
@@ -513,8 +523,9 @@ class Window(QMainWindow):
         self.schedule_solved()
     def pause(self):
         if hasattr(self,'sequence'):self.sequence.stop()
+        restore=self.playing and self.proxy.active()
         self.playing=False;self.preview_timer.stop();self.player.pause();self.play.setText('▶ Play')
-        if not self.source_mode and self.poses and self._requested_frame is not None and self._requested_frame!=self.frame:
+        if not self.source_mode and self.poses and self._requested_frame is not None and (restore or self._requested_frame!=self.frame):
             self.request_solved(self._requested_frame,immediate=True)
     def toggle_play(self):
         if hasattr(self,'playback_diagnostics') and not self.playback_diagnostics.playing():self.playback_diagnostics.reset()
@@ -552,6 +563,31 @@ class Window(QMainWindow):
     def start_job(self):
         if self.job or self.loader or self.mesh_panel.running or self.mask_panel.worker:return False
         if not self.camera_editor.confirm_discard():return False
+        if sys.platform=='win32':
+            from pipeline import load_config
+            try:
+                current=load_config()
+                for key in ('colmap','glomap','ffmpeg'):
+                    CONFIG[key]=current[key]
+                if not Path(CONFIG['colmap']).is_file():
+                    binary,_=QFileDialog.getOpenFileName(self,'Locate missing colmap.exe',str(ROOT),'COLMAP (colmap.exe)')
+                    if not binary:
+                        self.status.setText('COLMAP missing. Run Setup.cmd or select colmap.exe on Start tracking.')
+                        return False
+                    from colmap_compat import feature_options
+                    feature_options(binary)
+                    config_file=ROOT/'config.json'
+                    data=json.loads(config_file.read_text(encoding='utf-8-sig')) if config_file.exists() else {}
+                    data['colmap']=binary
+                    temp=config_file.with_suffix('.'+uuid.uuid4().hex+'.tmp')
+                    temp.write_text(json.dumps(data,indent=2),encoding='utf-8')
+                    temp.replace(config_file)
+                    CONFIG['colmap']=binary
+                if any(part.lower().startswith('colmap-cpu') for part in Path(CONFIG['colmap']).parts):
+                    self.gpu.setChecked(False)
+            except Exception as exc:
+                self.status.setText('Tool configuration: '+str(exc))
+                return False
         settings=dict(CONFIG,video=self.video.text(),output=self.output.text(),fps=self.fps.value(),duration=self.seconds.value(),size=self.size.value(),overlap=self.overlap.value(),gpu=self.gpu.isChecked(),solver=self.solver.currentText(),mask=self.mask.text())
         settings['motion_masks']=self.mask_panel.document()
         if self.sequence.selected:settings['sequence']=self.sequence.data
@@ -647,7 +683,7 @@ class Window(QMainWindow):
             self.status.setText('Finish exporting before closing.'); event.ignore(); return
         if not self.project.confirm_discard():event.ignore();return
         self.mesh_panel.cancel();self.cancel_job();self.player.stop()
-        self.preview_timer.stop();self.frame_cache.close();self.sequence.close();self._pending_video_frame=None
+        self.preview_timer.stop();self.sequence.close();self.proxy.close();self.frame_cache.close();self._pending_video_frame=None
         self.transport.stop_indexer();self.project.recovery.close()
         self.image.renderer.close();self.video_widget.renderer.close();event.accept()
 

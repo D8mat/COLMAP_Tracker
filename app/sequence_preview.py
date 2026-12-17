@@ -55,6 +55,13 @@ class SequencePreview(QObject):
     def request(self,frame):
         if not self.active:return
         self.requested=max(1,min(len(self.data['files']),int(frame)))
+        if self.w.proxy.active():
+            proxy=self.w.proxy.cache.request(self.requested,QSize(960,960))
+            if self.playing:
+                if proxy is None:return
+                if not proxy.isNull():
+                    self.present(self.requested,proxy)
+                    return
         image=self.cache.request(self.requested,self.w.video_widget.decode_size())
         if image is not None:self.present(self.requested,image)
 
@@ -81,14 +88,16 @@ class SequencePreview(QObject):
         w.transport.refresh();w.video_widget.update()
 
     def stop(self):
+        restore=self.playing and self.w.proxy.active()
         self.playing=False;self.timer.stop()
+        if restore:self.request(self.frame)
         if hasattr(self.w,'play'):self.w.play.setText('▶ Play')
 
     def toggle(self):
         if self.playing:self.stop();return
         lo,hi=self.w.transport.bounds()
         start=self.frame if lo<=self.frame<hi else lo
-        self.request(start);self.playing=True;self.origin=time.perf_counter();self.start_frame=start
+        self.playing=True;self.request(start);self.origin=time.perf_counter();self.start_frame=start
         self.w.play.setText('Ⅱ Pause');self.timer.start(max(1,round(1000/(self.data['fps']*self.w.transport.rate))))
 
     def speed_changed(self):

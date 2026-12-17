@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QWidget,QToolTip,QStyle,QStyleOptionSlider
 class MaskTimeline(QWidget):
     def __init__(self,w):
         super().__init__();self.w=w;self.setFixedHeight(30);self.setMouseTracking(True)
-        self.setToolTip('Mask ranges above; mask keyframes below. Click a diamond to select its mask and seek.')
+        self.setToolTip('Green: frames in RAM. Mask ranges above; mask keyframes below. Click a diamond to select its mask and seek.')
         w.slider.rangeChanged.connect(lambda *_:self.invalidate());w.slider.valueChanged.connect(lambda *_:self.update())
         self.cache=None
     def invalidate(self):self.cache=None;self.update()
@@ -55,6 +55,13 @@ class MaskTimeline(QWidget):
         self.cache=(signature,entries);return entries
     def paintEvent(self,event):
         painter=QPainter(self);painter.fillRect(self.rect(),QColor('#202020'))
+        proxy=getattr(self.w,'proxy',None)
+        if proxy and proxy.buffered and (self.w.sequence.active or not self.w.source_mode):
+            fps=self.w.sequence.data['fps'] if self.w.sequence.active else self.w.model_fps
+            width=abs(self.x_at(1/fps)-self.x_at(0)) if self.w.slider.maximum()>self.w.slider.minimum() else 3
+            for frame in proxy.buffered:
+                x=self.x_at((frame-1)/fps)
+                painter.fillRect(QRectF(x-width/2,0,max(2,width),3),QColor('#47d58c'))
         entries=self.entries()
         if not entries:
             painter.setPen(QColor('#888888'));painter.drawText(self.rect(),Qt.AlignCenter,'Masks: no masks on this timeline');return
