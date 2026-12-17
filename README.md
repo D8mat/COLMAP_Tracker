@@ -25,6 +25,47 @@ Blender runs in the background only when exporting a `.blend` file.
 | Windows | [Windows setup](#windows) | [PowerShell](#update-on-windows-with-powershell) |
 | macOS (Apple Silicon) | [Mac setup](#macos-apple-silicon) | [Terminal](#update-on-macos-with-terminal) |
 
+### Install with an AI agent
+
+Open a local coding agent with terminal access on the computer where you want
+to run ALIEN TRACKER. Close the tracker if it is running. Copy the entire prompt
+below into the agent. If you already have a checkout, include its folder path.
+
+```text
+Install ALIEN TRACKER on this computer from
+https://github.com/D8mat/COLMAP_Tracker.git
+
+Detect the OS and CPU architecture. Check Git and the prerequisites below.
+If a prerequisite is missing, explain what is needed and ask before making
+system-wide changes. Stop on unsupported platforms or failed commands.
+
+For a new installation, clone the repository into ALIEN_TRACKER in my home
+directory using the branch listed below. For an existing checkout, verify
+the remote, check for local changes and use git pull --ff-only on its current
+branch if clean. Never overwrite an unrelated folder, projects or settings.
+Run the following commands from the repository root for my platform only.
+
+Windows (PowerShell, branch main)
+- Check for Python 3.11 or 3.10 with the Windows py.exe launcher.
+- Run powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Setup.ps1
+- Check the exit code and confirm both "ffmpeg ready" and "colmap ready"
+  appear. Setup also verifies ffprobe. Use the paths printed by setup.
+- Launch .\Start_Tracker.cmd
+
+Apple Silicon macOS (native arm64 Terminal, branch macos-apple-silicon)
+- Check for Homebrew. Run export PATH="/opt/homebrew/bin:$PATH"
+- Run bash Setup_macOS.command
+- Check colmap -h, ffmpeg -version and ffprobe -version separately.
+- Launch bash Start_Tracker_macOS.command
+
+Report the installation folder, branch, tool checks and how to launch again.
+If you cannot see the window, ask me to confirm it opened. If setup fails,
+show the failed command and error. Skip optional AI mask models and Blender.
+```
+
+The agent installs the tracker locally. Optional AI masking is a separate
+feature. If the agent cannot run commands locally, use the platform guides below.
+
 ## Windows
 
 ### Requirements
