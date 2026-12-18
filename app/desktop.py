@@ -113,7 +113,16 @@ class Window(QMainWindow):
         self.track_data_button=self.button('Track data…',self.show_track_data,form);self.track_data_button.setEnabled(False)
         scroll=QScrollArea(); scroll.setWidgetResizable(True); scroll.setWidget(panel);scroll.setMinimumWidth(280); split.addWidget(scroll)
         work=QWidget(); work_layout=QVBoxLayout(work); work_layout.setContentsMargins(0,0,0,0); split.addWidget(work)
-        views=QSplitter(); work_layout.addWidget(views,1)
+        from live_tracking import LiveTracking
+        self.view_stack=QStackedWidget()
+        work_layout.addWidget(self.view_stack,1)
+        views=QSplitter()
+        self.view_stack.addWidget(views)
+        self.live=LiveTracking()
+        self.view_stack.addWidget(self.live)
+        self.live_toggle=QCheckBox('Live tracking preview')
+        self.live_toggle.setChecked(True)
+        form.insertWidget(3,self.live_toggle)
         image_panel=QWidget(); image_layout=QVBoxLayout(image_panel); image_layout.setContentsMargins(0,0,0,0)
         self.image_title=QLabel('IMAGE / SOURCE'); image_layout.addWidget(self.image_title)
         overlay_row=QHBoxLayout();self.overlay_toggle=QCheckBox('Object overlay');self.overlay_toggle.setChecked(True);overlay_row.addWidget(self.overlay_toggle)
@@ -600,25 +609,41 @@ class Window(QMainWindow):
         settings=dict(CONFIG,video=self.video.text(),output=self.output.text(),fps=self.fps.value(),duration=self.seconds.value(),size=self.size.value(),overlap=self.overlap.value(),gpu=self.gpu.isChecked(),solver=self.solver.currentText(),mask=self.mask.text())
         settings['motion_masks']=self.mask_panel.document()
         if self.sequence.selected:settings['sequence']=self.sequence.data
+        settings['live_preview']=self.live_toggle.isChecked()
         try:self.job=Job(settings)
         except Exception as exc:self.status.setText(str(exc)); return False
+        self.pause()
+        self.live_toggle.setEnabled(False)
+        if settings['live_preview']:
+            self.live.begin()
+            self.view_stack.setCurrentWidget(self.live)
         self.log_offset=0; self.console.clear(); self.set_busy(True)
         return True
+    def finish_live(self):
+        self.live_toggle.setEnabled(True)
+        self.view_stack.setCurrentIndex(0)
+        self.live.end()
+
     def cancel_job(self):
         self.mesh_after_tracking=False
         if self.mesh_panel.running:self.mesh_panel.cancel()
         if self.job:
-            self.job.cancel(); self.last_job_folder=self.job.folder; self.status.setText(self.job.message); self.job=None; self.set_busy(False)
+            self.job.cancel(); self.last_job_folder=self.job.folder; self.status.setText(self.job.message); self.job=None; self.finish_live(); self.set_busy(False)
     def tick(self):
         if self.job:
             try:
                 state=self.job.tick(); self.progress.setValue(self.job.index); self.status.setText(self.job.message)
+                if state=='running' and self.view_stack.currentWidget() is self.live:
+                    try:self.live.poll(self.job)
+                    except Exception as exc:
+                        self.view_stack.setCurrentIndex(0)
+                        self.console.appendPlainText('Live preview unavailable: '+str(exc))
                 log=self.job.folder/'tracking.log'
                 with log.open(encoding='utf-8',errors='replace') as stream:
                     stream.seek(self.log_offset); text=stream.read(65536); self.log_offset=stream.tell()
                 if text:self.console.appendPlainText(text.rstrip())
                 if state!='running':
-                    job=self.job; self.last_job_folder=job.folder; self.job=None; self.set_busy(False)
+                    job=self.job; self.last_job_folder=job.folder; self.job=None; self.finish_live(); self.set_busy(False)
                     if state=='done':self.load_model(job.folder/'model',job.folder/'undistorted/images',job.settings['fps'],confirmed=True)
                     else:self.mesh_after_tracking=False
             except Exception as exc:
@@ -692,7 +717,7 @@ class Window(QMainWindow):
             self.status.setText('Finish exporting before closing.'); event.ignore(); return
         if not self.project.confirm_discard():event.ignore();return
         self.mesh_panel.cancel();self.cancel_job();self.player.stop()
-        self.preview_timer.stop();self.sequence.close();self.proxy.close();self.frame_cache.close();self._pending_video_frame=None
+        self.preview_timer.stop();self.sequence.close();self.proxy.close();self.frame_cache.close();self.live.pool.shutdown(wait=False,cancel_futures=True);self._pending_video_frame=None
         self.transport.stop_indexer();self.project.recovery.close()
         self.image.renderer.close();self.video_widget.renderer.close();event.accept()
 

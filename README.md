@@ -22,7 +22,7 @@ Blender runs in the background only when exporting a `.blend` file.
 
 | Platform | First installation | Update an existing checkout |
 | --- | --- | --- |
-| Windows | [Windows setup](#windows) | [PowerShell](#update-on-windows-with-powershell) |
+| Windows | [Windows setup](#windows) | [Update.cmd](#one-click-windows-update) / [PowerShell](#update-on-windows-with-powershell) |
 | macOS (Apple Silicon) | [Mac setup](#macos-apple-silicon) | [Terminal](#update-on-macos-with-terminal) |
 
 ### Install with an AI agent
@@ -100,6 +100,21 @@ and shiboken6 when reusing an existing compatible Python environment. RGBMoCap i
 
 `config.json` is local and Git-ignored. Do not put machine-specific paths into
 the shared example. Setup preserves existing configuration.
+
+### One-click Windows update
+
+Close ALIEN TRACKER and double-click **Update.cmd** beside Start_Tracker.cmd.
+For an older installation, [download Update.cmd](https://raw.githubusercontent.com/D8mat/COLMAP_Tracker/main/Update.cmd)
+and save it in that folder first. Make sure the filename does not end in .txt.
+
+- Git installations update the current supported branch with a fast-forward pull.
+  Save any edits to tracked files first.
+- ZIP installations download the Windows application files from main (or
+  macos-apple-silicon for folders ending in that branch name). Changed files
+  are backed up under `.setup`. Projects, models and config.json stay in place.
+
+The updater runs Setup.ps1 to install dependencies and check COLMAP, FFmpeg
+and ffprobe. When it reports success, run Start_Tracker.cmd.
 
 ### Update on Windows with PowerShell
 

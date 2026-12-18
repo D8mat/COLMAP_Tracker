@@ -52,7 +52,8 @@ def install_colmap(root):
         with zipfile.ZipFile(archive) as z:z.extractall(Path(tmp)/'package')
         exe=next((Path(tmp)/'package').rglob('colmap.exe'))
         folder=exe.parent.parent if exe.parent.name.lower()=='bin' else exe.parent
-        subprocess.run([str(exe),'-h'],check=True,stdout=subprocess.DEVNULL)
+        from colmap_compat import colmap_env
+        subprocess.run([str(exe),'-h'],env=colmap_env(exe),check=True,stdout=subprocess.DEVNULL)
         folder.rename(target)
 
 FFMPEG_URL='https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip'
@@ -104,7 +105,8 @@ if __name__=='__main__':
             if key=='ffmpeg':
                 check_ffmpeg(path)
             else:
-                subprocess.run([path,'-h'],check=True,stdout=subprocess.DEVNULL)
+                from colmap_compat import colmap_env
+                subprocess.run([path,'-h'],env=colmap_env(path),check=True,stdout=subprocess.DEVNULL)
             print(key,'ready:',path)
         except Exception as exc:
             failed=True

@@ -62,7 +62,10 @@ class Job:
         for key in ('colmap', 'ffmpeg') + (('glomap',) if settings['solver'] == 'GLOMAP' else ()):
             if not Path(settings[key]).is_file():
                 raise ValueError('Executable not found: ' + settings[key])
-        from colmap_compat import feature_options
+        from colmap_compat import feature_options, windows_platforms
+        missing_plugin = os.name=='nt' and settings['gpu'] and not windows_platforms(settings['colmap'])
+        if missing_plugin:
+            settings['gpu']=False
         extraction_gpu,extraction_size,matching_gpu=feature_options(settings['colmap'])
         self.folder = Path(settings['output']) / (datetime.now().strftime('%Y%m%d_%H%M%S_') + uuid.uuid4().hex[:6])
         self.folder.mkdir(parents=True, exist_ok=False)
@@ -70,6 +73,8 @@ class Job:
             (self.folder / directory).mkdir()
         (self.folder / 'settings.json').write_text(json.dumps(settings, indent=2), encoding='utf-8')
         self.log = (self.folder / 'tracking.log').open('w', encoding='utf-8')
+        if missing_plugin:
+            self.log.write('COLMAP qwindows.dll missing. Using CPU for extraction and matching. Restore the full COLMAP package for GPU mode.\n')
         c, f = settings['colmap'], settings['ffmpeg']
         db = str(self.folder / 'database.db')
         images = str(self.folder / 'images')
@@ -132,7 +137,22 @@ class Job:
             self.log.close()
             (self.folder / 'complete.json').write_text(json.dumps({'model': 'model'}))
             return self.state
+        from colmap_compat import colmap_env
         self.message, command = self.steps[self.index]
+        if self.index==3 and self.settings.get('live_preview') and self.settings['solver']=='COLMAP':
+            # Bound snapshot writes even on long sequences.
+            try:
+                result=subprocess.run([command[0],'mapper','-h'],env=colmap_env(command[0]),stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,timeout=5,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+                if all(flag in result.stdout for flag in (b'--Mapper.snapshot_path',b'--Mapper.snapshot_frames_freq')):
+                    import tempfile
+                    self.preview_storage=tempfile.TemporaryDirectory(dir=self.folder,prefix='live-',ignore_cleanup_errors=True)
+                    live=Path(self.preview_storage.name)
+                    frames=sum(1 for _ in (self.folder/'images').glob('frame_*.jpg'))
+                    command=command+['--Mapper.snapshot_path',str(live),
+                                     '--Mapper.snapshot_frames_freq',str(max(3,(frames+15)//16))]
+            except (OSError,subprocess.TimeoutExpired):
+                pass
         self.log.write('\n' + self.message + '\n' + subprocess.list2cmdline(command) + '\n')
         self.log.flush()
         env = os.environ.copy()
@@ -141,6 +161,8 @@ class Job:
         # Do not inherit Blender/Qt plugin paths into COLMAP's Qt5 runtime.
         env.pop('QT_PLUGIN_PATH', None)
         env.pop('QT_QPA_PLATFORM_PLUGIN_PATH', None)
+        if command[0]==self.settings['colmap']:
+            env=colmap_env(command[0])
         try:
             self.process = subprocess.Popen(command, stdout=self.log, stderr=subprocess.STDOUT,
                 cwd=exe_dir, env=env, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))

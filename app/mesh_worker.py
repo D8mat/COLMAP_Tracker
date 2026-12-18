@@ -71,9 +71,10 @@ def build(model, output, colmap, depth=8, limit=80000, trim=6.):
     write_ply(oriented, points, colors, point_normals=normals)
     print(f'COLMAP Poisson surface reconstruction · depth {depth}…', flush=True)
     output_ply = folder/'surface.ply'
+    from colmap_compat import colmap_env
     subprocess.run([colmap, 'poisson_mesher', '--input_path', str(oriented), '--output_path', str(output_ply),
                     '--PoissonMeshing.depth', str(depth), '--PoissonMeshing.trim', str(trim),
-                    '--PoissonMeshing.num_threads', '4'], check=True)
+                    '--PoissonMeshing.num_threads', '4'], check=True, env=colmap_env(colmap))
     mesh = read_ply(output_ply)
     print('Removing extrapolated surface and transferring point colors…', flush=True)
     distance, nearest = tree.query(mesh['vertices'], workers=4)
